@@ -104,7 +104,7 @@ namespace Circlo
             ApplyStartWithWindows();
 
             var watcher = new DragWatcher();
-            watcher.Start();
+            MouseHookAvailable = watcher.Start();
 
             var tray = new Forms.NotifyIcon
             {
@@ -152,6 +152,8 @@ namespace Circlo
 
         private static HwndSource _hotkeySource;
         public static bool HotkeyRegistered { get; private set; }
+        internal static bool? HotkeyAvailable => _hotkeySource == null ? null : HotkeyRegistered;
+        internal static bool MouseHookAvailable { get; private set; } = true;
 
         /// <summary>(Re)registers the Circle to Search shortcut from settings.</summary>
         private static void RegisterHotkey()
@@ -164,8 +166,28 @@ namespace Circlo
         /// <summary>Temporarily releases the shortcut (while recording a new one in Settings); false re-registers it.</summary>
         public static void SuspendHotkey(bool suspend)
         {
+            if (_hotkeySource == null) return;
             if (suspend) Native.UnregisterHotKey(_hotkeySource.Handle, HotkeyId);
             else RegisterHotkey();
+        }
+
+        internal static bool TrySetHotkey(int modifiers, int key)
+        {
+            if (_hotkeySource == null) return false;
+            var hwnd = _hotkeySource.Handle;
+            Native.UnregisterHotKey(hwnd, HotkeyId);
+            if (!Native.RegisterHotKey(hwnd, HotkeyId, modifiers | Native.MOD_NOREPEAT, key))
+            {
+                RegisterHotkey();
+                return false;
+            }
+
+            HotkeyRegistered = true;
+            var settings = AppSettings.Current;
+            settings.HotkeyModifiers = modifiers;
+            settings.HotkeyKey = key;
+            settings.Save();
+            return true;
         }
 
         /// <summary>Adds or removes the Startup-folder shortcut to match the setting.</summary>

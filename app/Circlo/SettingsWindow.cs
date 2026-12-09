@@ -1,25 +1,30 @@
 using System;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 
 namespace Circlo
 {
-    /// <summary>Circlo's settings: shortcut, search engine, file wheel trigger, startup. Changes save immediately.</summary>
-    public class SettingsWindow : Window
+    public sealed class SettingsWindow : Window
     {
         private static SettingsWindow _open;
-        private static readonly Color Bg = Ink.Canvas, Card = Ink.Surface, Line = Color.FromRgb(38, 38, 49), Text2 = Ink.Text2;
-        private readonly AppSettings _s = AppSettings.Current;
-        private Border _hotkeyBox; private TextBlock _hotkeyText; private bool _recording;
+        private readonly AppSettings _settings = AppSettings.Current;
+        private readonly Button _record = new() { MinWidth = 128 };
+        private readonly TextBlock _shortcutStatus = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(14, 0, 14, 12), Visibility = Visibility.Collapsed };
+        private bool _recording;
 
         public static void ShowSingle()
         {
-            if (_open != null) { _open.Activate(); return; }
+            if (_open != null)
+            {
+                if (_open.WindowState == WindowState.Minimized) _open.WindowState = WindowState.Normal;
+                _open.Activate();
+                return;
+            }
             _open = new SettingsWindow();
             _open.Show();
             _open.Activate();
@@ -27,218 +32,189 @@ namespace Circlo
 
         private SettingsWindow()
         {
-            Title = "Circlo Settings"; Width = 560; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.CanMinimize;
-            WindowStartupLocation = WindowStartupLocation.CenterScreen; Background = new SolidColorBrush(Bg);
+            Title = "Circlo Settings";
+            Width = 576;
+            MaxWidth = SystemParameters.WorkArea.Width;
+            MaxHeight = SystemParameters.WorkArea.Height - 24;
+            SizeToContent = SizeToContent.Height;
+            ResizeMode = ResizeMode.CanMinimize;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            Background = Ink.Brush(Ink.Canvas);
+            Foreground = Ink.Brush(Ink.Text);
             FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
-            TitleBar.Darken(this, Bg);
-            try { Icon = BitmapFrame.Create(new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "circlo-256.png"))); } catch { }
+            FontSize = 13;
+#pragma warning disable WPF0001
+            ThemeMode = System.Windows.ThemeMode.Dark;
+#pragma warning restore WPF0001
+            TitleBar.Darken(this, Ink.Canvas);
 
-            var root = new StackPanel { Margin = new Thickness(24, 20, 24, 24) };
-            root.Children.Add(Header());
-            root.Children.Add(Status());
+            var logo = new BitmapImage(new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "circlo-256.png")));
+            Icon = logo;
+            var header = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+            header.Children.Add(new Image { Source = logo, Width = 44, Height = 44, Margin = new Thickness(0, 0, 14, 0) });
+            var heading = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            heading.Children.Add(Text("Settings", 25, Ink.Text, true));
+            heading.Children.Add(Text("Shortcuts and preferences for Circlo", 13, Ink.Text2));
+            header.Children.Add(heading);
 
-            root.Children.Add(Section("Circle to Search", "Freeze the screen, circle anything to search it, or select text to copy."));
-            root.Children.Add(CardOf(
-                Row("Shortcut", "Press it anywhere to start Circle to Search.", HotkeyRecorder()),
-                Row("Search with", "Engine used first when you circle something.", Combo(new[] { "Google", "Bing", "Yandex" }, _s.DefaultEngine, v => { _s.DefaultEngine = v; _s.Save(); }))));
+            var root = new StackPanel { Margin = new Thickness(24, 20, 24, 22) };
+            root.Children.Add(header);
 
-            root.Children.Add(Section("File wheel", "Drag a file, then open the wheel to convert it, use a tool, or copy / move it."));
+            _record.Click += (s, e) => StartRecording();
+            var reset = Command("Reset", () => ChangeShortcut(0, 0x24));
+            reset.ToolTip = "Restore the Home shortcut";
+            AutomationProperties.SetName(reset, "Reset Circle to Search shortcut to Home");
+            var shortcut = new StackPanel { Orientation = Orientation.Horizontal };
+            shortcut.Children.Add(_record);
+            reset.Margin = new Thickness(6, 0, 0, 0);
+            shortcut.Children.Add(reset);
+            UpdateShortcut();
+            if (Program.HotkeyAvailable == false)
+                ShowShortcutStatus("Windows couldn’t register this shortcut. Choose another or reset it.", true);
+
+            var engines = new[] { "Google", "Bing", "Yandex" };
+            root.Children.Add(Section("Circle to Search",
+                Row("Keyboard shortcut", "Click the shortcut, then press the keys you want.", shortcut),
+                _shortcutStatus,
+                Row("Image search engine", null, Choice(engines, Array.IndexOf(engines, _settings.DefaultEngine),
+                    i => { _settings.DefaultEngine = engines[i]; _settings.Save(); }))));
+
             var triggers = new[] { "Middle mouse button", "Shift", "Ctrl", "Alt", "Off" };
-            root.Children.Add(CardOf(
-                Row("Open the wheel with", "Press it while you are holding a dragged file.",
-                    Combo(triggers, triggers[(int)_s.WheelTrigger], v => { _s.WheelTrigger = (WheelTrigger)Array.IndexOf(triggers, v); _s.Save(); })),
-                Row("Only files from File Explorer or the desktop", "Keeps the wheel out of other apps and games.",
-                    Toggle(_s.WheelOnlyFromExplorer, v => { _s.WheelOnlyFromExplorer = v; _s.Save(); }))));
-
-            root.Children.Add(Section("General", null));
-            var arabic = Button("Add Arabic", () => Program.InstallOcrLanguage("ar-SA"));
-            root.Children.Add(CardOf(
-                Row("Start Circlo with Windows", null, Toggle(_s.StartWithWindows, v => { _s.StartWithWindows = v; _s.Save(); Program.ApplyStartWithWindows(); })),
-                Row("Arabic text recognition", "Lets you select Arabic text (asks for admin once).", arabic)));
-
-            root.Children.Add(Section("Quick guide", null));
-            root.Children.Add(Guide());
-
-            root.Children.Add(new TextBlock { Text = "Circlo " + (System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(2) ?? "") + " · settings save automatically", Foreground = new SolidColorBrush(Text2), FontSize = 11.5,
-                HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 18, 0, 0) });
-
-            Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
-            MaxHeight = SystemParameters.WorkArea.Height - 40;
-            root.Opacity = 1;
-            var lift = new TranslateTransform(0, 8); root.RenderTransform = lift;
-            Loaded += (s, e) =>
+            var wheelInstructions = Text("", 12, Ink.Text2);
+            wheelInstructions.TextWrapping = TextWrapping.Wrap;
+            wheelInstructions.Margin = new Thickness(14, 3, 14, 13);
+            void UpdateWheelInstructions()
             {
-                if (!SystemParameters.ClientAreaAnimation) { lift.Y = 0; return; }
-                root.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)));
-                lift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(280)) { EasingFunction = Motion.EaseOut });
-            };
+                wheelInstructions.Text = !Program.MouseHookAvailable ? "Windows couldn’t start the mouse listener. Quit and reopen Circlo to try again."
+                    : _settings.WheelTrigger == WheelTrigger.Off ? "Choose a trigger to turn the file wheel on."
+                    : _settings.WheelTrigger == WheelTrigger.MiddleClick
+                    ? "Hold a file with the left button, start dragging, then click the scroll wheel. Scroll to switch modes and release over an action."
+                    : $"Start dragging a file, then press {_settings.WheelTrigger}. Scroll to switch modes and release over an action.";
+            }
+            UpdateWheelInstructions();
+            root.Children.Add(Section("File wheel",
+                Row("Open the wheel with", null, Choice(triggers, (int)_settings.WheelTrigger,
+                    i => { _settings.WheelTrigger = (WheelTrigger)i; _settings.Save(); UpdateWheelInstructions(); })),
+                wheelInstructions,
+                Row("Only open in File Explorer or on the desktop", null, Check(_settings.WheelOnlyFromExplorer,
+                    value => { _settings.WheelOnlyFromExplorer = value; _settings.Save(); }))));
+
+            root.Children.Add(Section("General",
+                Row("Start with Windows", null, Check(_settings.StartWithWindows,
+                    value => { _settings.StartWithWindows = value; _settings.Save(); Program.ApplyStartWithWindows(); })),
+                Row("Arabic text recognition", "Install the Windows OCR language pack.", Command("Add Arabic", () => Program.InstallOcrLanguage("ar-SA")))));
+
+            Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
             PreviewKeyDown += OnRecordKey;
-            Closed += (s, e) => { if (_recording) Program.SuspendHotkey(false); _open = null; };
+            Deactivated += (s, e) => CancelRecording();
+            Closed += (s, e) => { CancelRecording(); _open = null; };
         }
 
-        // ---------- building blocks ----------
-
-        private UIElement Header()
+        private static StackPanel Section(string title, params UIElement[] rows)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-            try
+            var section = new StackPanel { Margin = new Thickness(0, 16, 0, 0) };
+            var heading = Text(title, 15, Ink.Text, true);
+            heading.Margin = new Thickness(2, 0, 0, 7);
+            AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
+            section.Children.Add(heading);
+            var list = new StackPanel();
+            foreach (var row in rows) list.Children.Add(row);
+            section.Children.Add(new Border { Background = Ink.Brush(Ink.Surface), BorderBrush = Ink.Hairline,
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Child = list });
+            return section;
+        }
+
+        private static FrameworkElement Row(string title, string description, FrameworkElement control)
+        {
+            var row = new Grid { Margin = new Thickness(14, 10, 14, 10), MinHeight = 32 };
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+            var label = Text(title, 13, Ink.Text, true);
+            label.TextWrapping = TextWrapping.Wrap;
+            labels.Children.Add(label);
+            if (description != null)
             {
-                row.Children.Add(new Image { Source = new BitmapImage(new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "circlo-256.png"))), Width = 44, Height = 44, Margin = new Thickness(0, 0, 14, 0) });
+                var detail = Text(description, 12, Ink.Text2);
+                detail.Margin = new Thickness(0, 3, 0, 0);
+                detail.TextWrapping = TextWrapping.Wrap;
+                labels.Children.Add(detail);
             }
-            catch { }
-            var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            title.Children.Add(new TextBlock { Text = "Circlo", FontSize = 26, FontWeight = FontWeights.Bold, Foreground = Brand.Gradient() });
-            title.Children.Add(new TextBlock { Text = "Circle to Search and file tools for Windows", FontSize = 12.5, Foreground = new SolidColorBrush(Text2) });
-            row.Children.Add(title);
-            return row;
-        }
-
-        /// <summary>Live status line with the current shortcut.</summary>
-        private UIElement Status()
-        {
-            var dot = new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(Color.FromRgb(52, 211, 153)), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 10, 0) };
-            var text = new TextBlock { FontSize = 12.5, Foreground = new SolidColorBrush(Text2), VerticalAlignment = VerticalAlignment.Center };
-            void Fill() { text.Inlines.Clear(); text.Inlines.Add("Running in the tray · press "); text.Inlines.Add(new System.Windows.Documents.Run(_s.HotkeyText()) { Foreground = Brushes.White, FontWeight = FontWeights.SemiBold }); text.Inlines.Add(" to Circle to Search"); }
-            Fill();
-            void Refresh() => Dispatcher.BeginInvoke(new Action(Fill));
-            AppSettings.Changed += Refresh;
-            Closed += (s, e) => AppSettings.Changed -= Refresh;
-            var sp = new StackPanel { Orientation = Orientation.Horizontal };
-            sp.Children.Add(dot); sp.Children.Add(text);
-            return new Border { Background = new SolidColorBrush(Color.FromArgb(14, 255, 255, 255)), CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, 10, 0, 0), Child = sp };
-        }
-
-        /// <summary>Key-cap chips that teach the three gestures.</summary>
-        private UIElement Guide()
-        {
-            UIElement Key(string k) => new Border { Background = Ink.Brush(Ink.Overlay), BorderBrush = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)), BorderThickness = new Thickness(1, 1, 1, 2),
-                CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0, 0, 6, 0),
-                Child = new TextBlock { Text = k, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White } };
-            UIElement Line(string what, params string[] keys)
-            {
-                var keysPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                foreach (var k in keys) keysPanel.Children.Add(Key(k));
-                var label = new TextBlock { Text = what, FontSize = 13, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
-                var dp = new DockPanel { Margin = new Thickness(16, 10, 16, 10) };
-                DockPanel.SetDock(keysPanel, Dock.Right);
-                dp.Children.Add(keysPanel); dp.Children.Add(label);
-                return dp;
-            }
-            return CardOf(
-                Line("Circle to Search", _s.HotkeyText()),
-                Line("Select text", "Press", "Drag"),
-                Line("File wheel", "Drag a file", "Wheel click"),
-                Line("Switch wheel mode", "Scroll"),
-                Line("Close", "Esc"));
-        }
-
-        private static UIElement Section(string title, string sub)
-        {
-            var sp = new StackPanel { Margin = new Thickness(2, 18, 0, 8) };
-            sp.Children.Add(new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White });
-            if (sub != null) sp.Children.Add(new TextBlock { Text = sub, FontSize = 12, Foreground = new SolidColorBrush(Text2), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
-            return sp;
-        }
-
-        private static Border CardOf(params UIElement[] rows)
-        {
-            var sp = new StackPanel();
-            for (int i = 0; i < rows.Length; i++)
-            {
-                if (i > 0) sp.Children.Add(new Border { Height = 1, Background = new SolidColorBrush(Line), Margin = new Thickness(16, 0, 16, 0) });
-                sp.Children.Add(rows[i]);
-            }
-            return new Border { Background = new SolidColorBrush(Card), CornerRadius = new CornerRadius(12), BorderBrush = new SolidColorBrush(Line), BorderThickness = new Thickness(1), Child = sp };
-        }
-
-        private static UIElement Row(string title, string sub, FrameworkElement control)
-        {
-            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
-            text.Children.Add(new TextBlock { Text = title, FontSize = 13.5, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap });
-            if (sub != null) text.Children.Add(new TextBlock { Text = sub, FontSize = 11.5, Foreground = new SolidColorBrush(Text2), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+            if (AutomationProperties.GetName(control).Length == 0)
+                AutomationProperties.SetLabeledBy(control, label);
             control.VerticalAlignment = VerticalAlignment.Center;
-            var dp = new DockPanel { Margin = new Thickness(16, 14, 16, 14) };
-            DockPanel.SetDock(control, Dock.Right);
-            dp.Children.Add(control); dp.Children.Add(text);
-            var bg = new SolidColorBrush(Colors.Transparent);
-            var row = new Border { Background = bg, CornerRadius = new CornerRadius(11), Child = dp };
-            row.MouseEnter += (s, e) => bg.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(Color.FromArgb(10, 255, 255, 255), Motion.Fast));
-            row.MouseLeave += (s, e) => bg.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(Colors.Transparent, Motion.Fast));
+            Grid.SetColumn(control, 1);
+            row.Children.Add(labels);
+            row.Children.Add(control);
             return row;
         }
 
-        /// <summary>Dark dropdown: a button showing the value and a dark menu of choices (the stock ComboBox is light-themed).</summary>
-        private static FrameworkElement Combo(string[] items, string selected, Action<string> changed)
+        private static TextBlock Text(string value, double size, Color color, bool strong = false) =>
+            new() { Text = value, FontSize = size, Foreground = Ink.Brush(color), FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal };
+
+        private static Button Command(string title, Action action)
         {
-            if (Array.IndexOf(items, selected) < 0) selected = items[0];
-            var value = new TextBlock { Text = selected, Foreground = Brushes.White, FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
-            var chevron = new TextBlock { Text = "", FontFamily = Glyphs.Font, FontSize = 11, Foreground = new SolidColorBrush(Text2), VerticalAlignment = VerticalAlignment.Center };
-            var dp = new DockPanel();
-            DockPanel.SetDock(chevron, Dock.Right);
-            dp.Children.Add(chevron); dp.Children.Add(value);
-            var box = new Border { Width = 190, Padding = new Thickness(12, 7, 10, 7), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Child = dp,
-                Background = new SolidColorBrush(Color.FromRgb(36, 36, 46)), BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Color.FromRgb(64, 64, 78)) };
-            Motion.PressFeedback(box);
-            box.MouseLeftButtonUp += (s, e) =>
-            {
-                var menu = DarkMenu.Create(box);
-                foreach (var item in items)
-                    DarkMenu.Add(menu, item, () => { value.Text = item; changed(item); }, true, item == value.Text ? "\uE73E" : null);
-                menu.IsOpen = true;
-            };
-            return box;
+            var button = new Button { Content = title, MinHeight = 32, Padding = new Thickness(11, 4, 11, 4) };
+            button.Click += (s, e) => action();
+            return button;
         }
 
-        /// <summary>A Windows-11-style toggle switch.</summary>
-        private static FrameworkElement Toggle(bool on, Action<bool> changed)
+        private static ComboBox Choice(string[] items, int index, Action<int> changed)
         {
-            var knob = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(3, 0, 3, 0) };
-            var track = new Border { Width = 44, Height = 22, CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(1), Child = knob, Cursor = Cursors.Hand };
-            var tt = new TranslateTransform(); knob.RenderTransform = tt;
-            void Paint(bool v, bool animate)
-            {
-                track.Background = v ? Brand.Gradient() : new SolidColorBrush(Color.FromRgb(36, 36, 44));
-                track.BorderBrush = v ? Brushes.Transparent : new SolidColorBrush(Color.FromRgb(110, 110, 125));
-                knob.Background = v ? Brushes.White : new SolidColorBrush(Color.FromRgb(170, 170, 185));
-                double x = v ? 22 : 0;
-                if (animate && SystemParameters.ClientAreaAnimation) tt.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(x, TimeSpan.FromMilliseconds(180)) { EasingFunction = Motion.EaseOut });
-                else tt.X = x;
-            }
-            Paint(on, false);
-            track.MouseLeftButtonUp += (s, e) => { on = !on; Paint(on, true); changed(on); };
-            return track;
+            var control = new ComboBox { ItemsSource = items, SelectedIndex = Math.Clamp(index, 0, items.Length - 1),
+                MinWidth = 164, MinHeight = 32, VerticalContentAlignment = VerticalAlignment.Center };
+            control.SelectionChanged += (s, e) => { if (control.SelectedIndex >= 0) changed(control.SelectedIndex); };
+            return control;
         }
 
-        private static FrameworkElement Button(string label, Action act)
+        private static CheckBox Check(bool selected, Action<bool> changed)
         {
-            var b = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(16, 7, 16, 7), Background = new SolidColorBrush(Color.FromRgb(44, 44, 56)),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(64, 64, 78)), BorderThickness = new Thickness(1), Cursor = Cursors.Hand,
-                Child = new TextBlock { Text = label, Foreground = Brushes.White, FontSize = 13 } };
-            Motion.PressFeedback(b);
-            b.MouseLeftButtonUp += (s, e) => act();
-            return b;
+            var check = new CheckBox { IsChecked = selected, MinHeight = 29 };
+            check.Checked += (s, e) => changed(true);
+            check.Unchecked += (s, e) => changed(false);
+            return check;
         }
 
-        // ---------- shortcut recorder ----------
-
-        private FrameworkElement HotkeyRecorder()
+        private void UpdateShortcut()
         {
-            _hotkeyText = new TextBlock { Text = _s.HotkeyText(), Foreground = Brushes.White, FontSize = 13.5, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
-            _hotkeyBox = new Border { Width = 190, Padding = new Thickness(10, 7, 10, 7), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Child = _hotkeyText,
-                Background = new SolidColorBrush(Color.FromRgb(36, 36, 46)), BorderThickness = new Thickness(1.5), BorderBrush = new SolidColorBrush(Color.FromRgb(64, 64, 78)),
-                ToolTip = "Click, then press the key or key combination you want" };
-            Motion.PressFeedback(_hotkeyBox);
-            _hotkeyBox.MouseLeftButtonUp += (s, e) => StartRecording();
-            return _hotkeyBox;
+            string shortcut = _settings.HotkeyText();
+            _record.Content = shortcut;
+            _record.MinHeight = 32;
+            AutomationProperties.SetName(_record, $"Change Circle to Search shortcut. Current shortcut: {shortcut}");
+        }
+
+        private void ShowShortcutStatus(string message, bool error = false)
+        {
+            _shortcutStatus.Text = message;
+            _shortcutStatus.Foreground = Ink.Brush(error ? Color.FromRgb(255, 172, 159) : Ink.Text2);
+            _shortcutStatus.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private void StartRecording()
         {
+            if (_recording) return;
             _recording = true;
-            Program.SuspendHotkey(true); // so pressing the current shortcut doesn't start a capture
-            _hotkeyText.Text = "Press keys…  (Esc cancels)";
-            _hotkeyBox.BorderBrush = Brand.Gradient();
-            Focus();
+            Program.SuspendHotkey(true);
+            _record.Content = "Press keys…";
+            ShowShortcutStatus("Press a key or combination. Press Esc to cancel.");
+        }
+
+        private void CancelRecording()
+        {
+            if (!_recording) return;
+            _recording = false;
+            Program.SuspendHotkey(false);
+            UpdateShortcut();
+            ShowShortcutStatus("");
+        }
+
+        private void ChangeShortcut(int modifiers, int key)
+        {
+            _recording = false;
+            bool success = Program.TrySetHotkey(modifiers, key);
+            UpdateShortcut();
+            ShowShortcutStatus(success ? "" : "That shortcut is unavailable. Choose another key or combination.", !success);
         }
 
         private void OnRecordKey(object sender, KeyEventArgs e)
@@ -246,22 +222,17 @@ namespace Circlo
             if (!_recording) return;
             e.Handled = true;
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
-            if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin) return; // wait for the main key
-            if (key != Key.Escape)
-            {
-                int mods = 0; var m = Keyboard.Modifiers;
-                if (m.HasFlag(ModifierKeys.Control)) mods |= Native.MOD_CONTROL;
-                if (m.HasFlag(ModifierKeys.Alt)) mods |= Native.MOD_ALT;
-                if (m.HasFlag(ModifierKeys.Shift)) mods |= Native.MOD_SHIFT;
-                if (m.HasFlag(ModifierKeys.Windows)) mods |= Native.MOD_WIN;
-                _s.HotkeyModifiers = mods; _s.HotkeyKey = KeyInterop.VirtualKeyFromKey(key);
-                _s.Save();
-            }
-            _recording = false;
-            Program.SuspendHotkey(false); // re-registers with the (possibly new) shortcut
-            bool ok = Program.HotkeyRegistered;
-            _hotkeyText.Text = _s.HotkeyText() + (ok ? "" : "  (in use by another app)");
-            _hotkeyBox.BorderBrush = new SolidColorBrush(ok ? Color.FromRgb(64, 64, 78) : Color.FromRgb(234, 67, 53));
+            if (key == Key.Escape) { CancelRecording(); return; }
+            if (e.IsRepeat || key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin) return;
+            int vk = KeyInterop.VirtualKeyFromKey(key);
+            if (vk == 0) return;
+            int mods = 0;
+            var modifiers = Keyboard.Modifiers;
+            if (modifiers.HasFlag(ModifierKeys.Control)) mods |= Native.MOD_CONTROL;
+            if (modifiers.HasFlag(ModifierKeys.Alt)) mods |= Native.MOD_ALT;
+            if (modifiers.HasFlag(ModifierKeys.Shift)) mods |= Native.MOD_SHIFT;
+            if (modifiers.HasFlag(ModifierKeys.Windows)) mods |= Native.MOD_WIN;
+            ChangeShortcut(mods, vk);
         }
     }
 }

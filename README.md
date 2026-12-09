@@ -19,7 +19,7 @@
 
 - **Search what you see.** Press **Home**, circle a region, and look it up with Google Lens, Bing, or Yandex.
 - **Select text from an image.** Drag across recognized words to copy them. Recognition runs on your device and supports English and Arabic with the relevant Windows OCR packs.
-- **Work with a file mid-drag.** Drag from Explorer, click the mouse wheel, and scroll to switch between Convert, Tools, and Actions. Drop to resize, compress, archive, convert, or put the file on a floating shelf.
+- **Work with a file mid-drag.** Hold a file with the left button in Explorer and start dragging. Click the scroll wheel while still holding the file. Scroll to switch between Convert, Tools, and Actions, then release over a target.
 - **Scan a code on your screen.** Circle a QR code or barcode to read it locally.
 
 File tools, OCR, and QR decoding run locally. When you choose web search or translation, Circlo sends the selected image or text to that service. Image search uses provider endpoints that can change.
@@ -28,7 +28,7 @@ File tools, OCR, and QR decoding run locally. When you choose web search or tran
 
 1. Download **Circlo-Portable.zip** from the [latest release](https://github.com/m7mdrex1/circlo/releases/latest).
 2. Extract the whole ZIP to a folder and run **Circlo.exe**. The portable package includes the Windows x64 runtime.
-3. Find Circlo in the notification area. Right-click the tray icon to open **Settings**, change shortcuts, or quit.
+3. Find Circlo in the notification area. Right-click the tray icon to open **Settings**. Click the displayed Circle to Search shortcut to record a new one, or use **Open the wheel with** to change the file wheel trigger.
 
 **Circlo-Setup.exe** is also available for per-user installation. The release binaries are unsigned. FFmpeg on your PATH is optional and enables video, audio, and WebP conversion.
 

@@ -6,7 +6,7 @@ namespace Circlo
     internal static class Native
     {
         public const int WH_KEYBOARD_LL = 13, WH_MOUSE_LL = 14;
-        public const int WM_KEYDOWN = 0x0100, WM_SYSKEYDOWN = 0x0104, WM_HOTKEY = 0x0312;
+        public const int WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101, WM_SYSKEYDOWN = 0x0104, WM_SYSKEYUP = 0x0105, WM_HOTKEY = 0x0312;
         public const int WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202, WM_MOUSEMOVE = 0x0200;
         public const int MOD_ALT = 1, MOD_CONTROL = 2, MOD_SHIFT = 4, MOD_WIN = 8, MOD_NOREPEAT = 0x4000;
         public const int WM_MBUTTONDOWN = 0x0207, WM_MBUTTONUP = 0x0208, WM_MOUSEWHEEL = 0x020A;
@@ -34,7 +34,8 @@ namespace Circlo
             finally { CloseHandle(h); }
         }
         public const int SM_XVIRTUALSCREEN = 76, SM_YVIRTUALSCREEN = 77, SM_CXVIRTUALSCREEN = 78, SM_CYVIRTUALSCREEN = 79;
-        public const uint SWP_NOZORDER = 4, SWP_NOACTIVATE = 0x10;
+        public const int SM_CXDRAG = 68, SM_CYDRAG = 69;
+        public const uint SWP_NOSIZE = 1, SWP_NOZORDER = 4, SWP_NOACTIVATE = 0x10;
         public const int GWL_EXSTYLE = -20, WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOOLWINDOW = 0x80;
 
         public delegate IntPtr HookProc(int nCode, IntPtr wParam, IntPtr lParam);

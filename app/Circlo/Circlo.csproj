@@ -9,6 +9,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <StartupObject>Circlo.Program</StartupObject>
     <AssemblyName>Circlo</AssemblyName>
+    <Version>1.1.0</Version>
     <ApplicationIcon>Assets\circlo.ico</ApplicationIcon>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

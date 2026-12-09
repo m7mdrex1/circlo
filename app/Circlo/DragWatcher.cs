@@ -3,31 +3,28 @@ using System.Windows.Threading;
 
 namespace Circlo
 {
-    /// <summary>
-    /// Watches the global mouse/keyboard for a file drag (left button held and moving) and opens the
-    /// file wheel when the user presses the configured trigger: by default the middle mouse button
-    /// (scroll-wheel click). While the wheel is open, scrolling or the trigger again switches mode.
-    /// By default only drags that start in File Explorer or on the desktop count, so dragging inside
-    /// other apps and games never shows the wheel.
-    /// </summary>
-    public class DragWatcher
+    /// <summary>Opens the file wheel for a Windows drag without taking focus from the drag source.</summary>
+    public sealed class DragWatcher
     {
-        private const int DragThreshold = 10;
         private IntPtr _mouseHook, _keyHook;
-        private readonly Native.HookProc _mouseProc, _keyProc; // keep delegates alive
-        private bool _down, _dragging, _swallowMiddleUp, _keyHeld;
-        private Native.POINT _downPt;
-        private IntPtr _downWindow;
-        private bool? _fromExplorer;   // resolved lazily, only when a trigger is pressed
+        private readonly Native.HookProc _mouseProc, _keyProc;
         private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
+        private readonly WheelGesture _gesture = new(
+            Math.Max(1, Native.GetSystemMetrics(Native.SM_CXDRAG) / 2),
+            Math.Max(1, Native.GetSystemMetrics(Native.SM_CYDRAG) / 2));
+        private bool _swallowMiddleUp;
+        private uint _heldKey;
+        private IntPtr _downWindow;
+        private bool? _fromExplorer;
 
         public DragWatcher() { _mouseProc = MouseProc; _keyProc = KeyProc; }
 
-        public void Start()
+        public bool Start()
         {
             var mod = Native.GetModuleHandle(null);
             _mouseHook = Native.SetWindowsHookEx(Native.WH_MOUSE_LL, _mouseProc, mod, 0);
             _keyHook = Native.SetWindowsHookEx(Native.WH_KEYBOARD_LL, _keyProc, mod, 0);
+            return _mouseHook != IntPtr.Zero;
         }
 
         public void Stop()
@@ -36,57 +33,62 @@ namespace Circlo
             if (_keyHook != IntPtr.Zero) Native.UnhookWindowsHookEx(_keyHook);
         }
 
-        /// <summary>True when the current drag may open the wheel (started in Explorer / on the desktop if required).</summary>
-        private bool DragAllowed()
+        private bool SourceAllowed()
         {
-            var s = AppSettings.Current;
-            if (!_dragging || s.WheelTrigger == WheelTrigger.Off) return false;
-            if (!s.WheelOnlyFromExplorer) return true;
-            _fromExplorer ??= Native.ProcessNameOf(_downWindow) == "explorer.exe";
-            return _fromExplorer.Value;
+            if (!AppSettings.Current.WheelOnlyFromExplorer) return true;
+            return _fromExplorer ??= Native.ProcessNameOf(_downWindow) == "explorer.exe";
         }
 
-        /// <summary>First press opens the wheel; pressing again (or scrolling) switches to the next mode.</summary>
-        private void OpenOrCycle(int direction = 1) =>
-            _ui.BeginInvoke(new Action(() => { if (WheelWindow.IsOpen) WheelWindow.Cycle(direction); else WheelWindow.Open(WheelMode.Convert); }));
+        private void QueueWheel(Native.POINT origin, int direction = 1)
+        {
+            int drag = _gesture.Id;
+            _ui.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+            {
+                if (!_gesture.Dragging || drag != _gesture.Id) return;
+                WheelWindow.ShowForDrag(drag, origin, direction);
+            }));
+        }
 
         private unsafe IntPtr MouseProc(int nCode, IntPtr wParam, IntPtr lParam)
         {
             if (nCode >= 0)
             {
                 var info = *(Native.MSLLHOOKSTRUCT*)lParam;
+                var trigger = AppSettings.Current.WheelTrigger;
                 switch (wParam.ToInt32())
                 {
                     case Native.WM_LBUTTONDOWN:
-                        _down = true; _dragging = false; _downPt = info.pt;
-                        _downWindow = Native.WindowFromPoint(info.pt); _fromExplorer = null;
+                        _downWindow = Native.WindowFromPoint(info.pt);
+                        _fromExplorer = null;
+                        _gesture.Begin(info.pt, trigger == WheelTrigger.MiddleClick);
                         break;
                     case Native.WM_MOUSEMOVE:
-                        if (_down && !_dragging && (Math.Abs(info.pt.X - _downPt.X) > DragThreshold || Math.Abs(info.pt.Y - _downPt.Y) > DragThreshold))
-                            _dragging = true;
+                        if (_gesture.Move(info.pt) && trigger == WheelTrigger.MiddleClick && SourceAllowed())
+                            QueueWheel(info.pt);
                         break;
                     case Native.WM_LBUTTONUP:
-                        bool wasDragging = _dragging;
-                        _down = _dragging = false;
-                        if (wasDragging) _ui.BeginInvoke(new Action(WheelWindow.CloseSoon));
+                        EndDrag();
                         break;
                     case Native.WM_MBUTTONDOWN:
-                        if (AppSettings.Current.WheelTrigger == WheelTrigger.MiddleClick && DragAllowed())
+                        bool canArm = trigger == WheelTrigger.MiddleClick && _gesture.LeftDown && SourceAllowed();
+                        if (canArm) _gesture.Move(info.pt);
+                        if (_gesture.MiddleDown(canArm)) QueueWheel(info.pt);
+                        if (canArm)
                         {
-                            OpenOrCycle();
                             _swallowMiddleUp = true;
-                            return (IntPtr)1; // don't let the click reach the window under the cursor
+                            return (IntPtr)1;
                         }
                         break;
                     case Native.WM_MBUTTONUP:
+                        _gesture.MiddleUp();
                         if (_swallowMiddleUp) { _swallowMiddleUp = false; return (IntPtr)1; }
                         break;
                     case Native.WM_MOUSEWHEEL:
-                        if (_dragging && WheelWindow.IsOpen)
+                        if (_gesture.Dragging && WheelWindow.IsOpenFor(_gesture.Id))
                         {
-                            short delta = (short)((info.mouseData >> 16) & 0xFFFF);
-                            OpenOrCycle(delta < 0 ? 1 : -1);
-                            return (IntPtr)1; // scrolling switches the wheel's mode instead of scrolling the window
+                            short delta = (short)(info.mouseData >> 16);
+                            if (delta != 0) QueueWheel(info.pt, delta < 0 ? 1 : -1);
+                            return (IntPtr)1;
                         }
                         break;
                 }
@@ -94,28 +96,82 @@ namespace Circlo
             return Native.CallNextHookEx(_mouseHook, nCode, wParam, lParam);
         }
 
+        private void EndDrag()
+        {
+            int drag = _gesture.Id;
+            if (_gesture.End())
+                _ui.BeginInvoke(DispatcherPriority.Input, new Action(() => WheelWindow.CloseSoon(drag)));
+        }
+
         private unsafe IntPtr KeyProc(int nCode, IntPtr wParam, IntPtr lParam)
         {
-            var trigger = AppSettings.Current.WheelTrigger;
-            if (nCode >= 0 && trigger is WheelTrigger.Shift or WheelTrigger.Ctrl or WheelTrigger.Alt)
+            if (nCode >= 0)
             {
                 int msg = wParam.ToInt32();
                 var info = *(Native.KBDLLHOOKSTRUCT*)lParam;
-                bool match = trigger switch
+                bool down = msg is Native.WM_KEYDOWN or Native.WM_SYSKEYDOWN;
+                if (down && info.vkCode == 0x1B && _gesture.LeftDown)
+                    EndDrag();
+                else if (down && info.vkCode != _heldKey && MatchesTrigger(info.vkCode, AppSettings.Current.WheelTrigger))
                 {
-                    WheelTrigger.Shift => info.vkCode is 0xA0 or 0xA1 or 0x10,
-                    WheelTrigger.Ctrl => info.vkCode is 0xA2 or 0xA3 or 0x11,
-                    _ => info.vkCode is 0xA4 or 0xA5 or 0x12
-                };
-                if (match && (msg == Native.WM_KEYDOWN || msg == Native.WM_SYSKEYDOWN))
-                {
-                    // A held key auto-repeats; only the first press counts.
-                    if (!_keyHeld && DragAllowed()) OpenOrCycle();
-                    _keyHeld = true;
+                    _heldKey = info.vkCode;
+                    if (_gesture.Dragging && SourceAllowed() && Native.GetCursorPos(out var p)) QueueWheel(p);
                 }
-                else if (match) _keyHeld = false;
+                else if ((msg is Native.WM_KEYUP or Native.WM_SYSKEYUP) && info.vkCode == _heldKey)
+                    _heldKey = 0;
             }
             return Native.CallNextHookEx(_keyHook, nCode, wParam, lParam);
+        }
+
+        private static bool MatchesTrigger(uint key, WheelTrigger trigger) => trigger switch
+        {
+            WheelTrigger.Shift => key is 0xA0 or 0xA1 or 0x10,
+            WheelTrigger.Ctrl => key is 0xA2 or 0xA3 or 0x11,
+            WheelTrigger.Alt => key is 0xA4 or 0xA5 or 0x12,
+            _ => false
+        };
+    }
+
+    internal sealed class WheelGesture(int horizontalThreshold, int verticalThreshold)
+    {
+        private Native.POINT _start;
+        private bool _middleHeld, _armed;
+        public int Id { get; private set; }
+        public bool LeftDown { get; private set; }
+        public bool Dragging { get; private set; }
+
+        public void Begin(Native.POINT point, bool middleEnabled)
+        {
+            Id++;
+            _start = point;
+            LeftDown = true;
+            Dragging = false;
+            _armed = middleEnabled && _middleHeld;
+        }
+
+        public bool Move(Native.POINT point)
+        {
+            if (!LeftDown || Dragging || (Math.Abs(point.X - _start.X) < horizontalThreshold
+                && Math.Abs(point.Y - _start.Y) < verticalThreshold)) return false;
+            Dragging = true;
+            return _armed;
+        }
+
+        public bool MiddleDown(bool canArm)
+        {
+            _middleHeld = true;
+            if (!canArm) return false;
+            _armed = true;
+            return Dragging;
+        }
+
+        public void MiddleUp() => _middleHeld = false;
+
+        public bool End()
+        {
+            bool dragging = Dragging;
+            LeftDown = Dragging = _armed = false;
+            return dragging;
         }
     }
 }
