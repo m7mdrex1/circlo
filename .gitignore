@@ -1,0 +1,11 @@
+/archive/
+/installers/*
+!/installers/README.md
+/HANDOFF.md
+**/bin/
+**/obj/
+/.vs/
+*.user
+*.suo
+/app/Circlo/tests/selection/arwiki.jpg
+/app/Circlo/tests/selection/real[234].png

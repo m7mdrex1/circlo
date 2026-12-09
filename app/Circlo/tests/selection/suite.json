@@ -1,0 +1,1401 @@
+{
+ "images": [
+  {
+   "image": "en_para.png",
+   "cases": [
+    {
+     "name": "same line forward",
+     "ops": [
+      {
+       "press": {
+        "word": "quick"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "lazy"
+        }
+       ]
+      }
+     ],
+     "expect": "quick brown fox jumps over the lazy"
+    },
+    {
+     "name": "same line backward",
+     "ops": [
+      {
+       "press": {
+        "word": "lazy"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "quick"
+        }
+       ]
+      }
+     ],
+     "expect": "quick brown fox jumps over the lazy",
+     "startHandle": "left"
+    },
+    {
+     "name": "two lines",
+     "ops": [
+      {
+       "press": {
+        "word": "fox"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "family,"
+        }
+       ]
+      }
+     ],
+     "expect": "fox jumps over the lazy dog near the river bank. Every morning the\nfox runs across the field to find food for its family,",
+     "lines": 2
+    },
+    {
+     "name": "below paragraph -> end",
+     "ops": [
+      {
+       "press": {
+        "word": "Every",
+        "n": 0
+       }
+      },
+      {
+       "drag": [
+        [
+         500,
+         210
+        ]
+       ]
+      }
+     ],
+     "expect": "Every morning the\nfox runs across the field to find food for its family, and every evening it returns home\nbefore sunset."
+    },
+    {
+     "name": "right margin -> line end",
+     "ops": [
+      {
+       "press": {
+        "word": "fox",
+        "n": 1
+       }
+      },
+      {
+       "drag": [
+        [
+         885,
+         130
+        ]
+       ]
+      }
+     ],
+     "expect": "fox runs across the field to find food for its family, and every evening it returns home"
+    },
+    {
+     "name": "left margin -> next line start",
+     "ops": [
+      {
+       "press": {
+        "word": "Every",
+        "n": 0
+       }
+      },
+      {
+       "drag": [
+        [
+         15,
+         131
+        ]
+       ]
+      }
+     ],
+     "expect": "Every morning the\nfox"
+    },
+    {
+     "name": "back past anchor",
+     "ops": [
+      {
+       "press": {
+        "word": "brown"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "river"
+        },
+        {
+         "word": "quick"
+        }
+       ]
+      }
+     ],
+     "expect": "quick brown"
+    },
+    {
+     "name": "between lines",
+     "ops": [
+      {
+       "press": {
+        "word": "quick"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "runs",
+         "dy": -13
+        }
+       ]
+      }
+     ],
+     "notContains": [
+      "Second",
+      "Getting"
+     ]
+    },
+    {
+     "name": "across paragraphs",
+     "ops": [
+      {
+       "press": {
+        "word": "sunset."
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "begins"
+        }
+       ]
+      }
+     ],
+     "expect": "sunset.\nSecond paragraph begins"
+    },
+    {
+     "name": "heading into body",
+     "ops": [
+      {
+       "press": {
+        "word": "started"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "brown"
+        }
+       ]
+      }
+     ],
+     "expect": "started with Pulp\nThe quick brown"
+    },
+    {
+     "name": "end handle extends",
+     "ops": [
+      {
+       "press": {
+        "word": "quick"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "fox"
+        }
+       ]
+      },
+      {
+       "handle": "end",
+       "drag": [
+        {
+         "word": "dog"
+        }
+       ]
+      }
+     ],
+     "expect": "quick brown fox jumps over the lazy dog"
+    },
+    {
+     "name": "start handle swaps past end",
+     "ops": [
+      {
+       "press": {
+        "word": "quick"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "dog"
+        }
+       ]
+      },
+      {
+       "handle": "start",
+       "drag": [
+        {
+         "word": "river"
+        }
+       ]
+      }
+     ],
+     "expect": "dog near the river"
+    },
+    {
+     "name": "triple click paragraph",
+     "ops": [
+      {
+       "press": {
+        "word": "Second"
+       },
+       "clicks": 3
+      }
+     ],
+     "expect": "Second paragraph begins here after a blank gap. It has two lines of text so that we can\ncheck selecting across paragraphs works as expected."
+    },
+    {
+     "name": "press is one word",
+     "ops": [
+      {
+       "press": {
+        "word": "Second"
+       },
+       "clicks": 2
+      }
+     ],
+     "expect": "Second"
+    },
+    {
+     "name": "region limits drag",
+     "region": [
+      30,
+      250,
+      500,
+      26
+     ],
+     "ops": [
+      {
+       "press": {
+        "word": "Second"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "expected."
+        }
+       ]
+      }
+     ],
+     "notContains": [
+      "expected.",
+      "check"
+     ],
+     "contains": [
+      "Second paragraph begins"
+     ]
+    },
+    {
+     "name": "outside region not selectable",
+     "region": [
+      30,
+      250,
+      500,
+      26
+     ],
+     "ops": [
+      {
+       "press": {
+        "word": "quick"
+       }
+      }
+     ],
+     "expect": ""
+    },
+    {
+     "name": "lasso selects inside",
+     "ops": [
+      {
+       "lasso": [
+        [
+         35,
+         250
+        ],
+        [
+         880,
+         250
+        ],
+        [
+         880,
+         305
+        ],
+        [
+         35,
+         305
+        ]
+       ]
+      }
+     ],
+     "expect": "Second paragraph begins here after a blank gap. It has two lines of text so that we can\ncheck selecting across paragraphs works as expected."
+    },
+    {
+     "name": "drag after lasso stays inside",
+     "ops": [
+      {
+       "lasso": [
+        [
+         35,
+         250
+        ],
+        [
+         880,
+         250
+        ],
+        [
+         880,
+         305
+        ],
+        [
+         35,
+         305
+        ]
+       ]
+      },
+      {
+       "press": {
+        "word": "paragraph",
+        "n": 0
+       }
+      },
+      {
+       "drag": [
+        [
+         400,
+         100
+        ]
+       ]
+      }
+     ],
+     "expect": "Second paragraph"
+    }
+   ]
+  },
+  {
+   "image": "two_col.png",
+   "cases": [
+    {
+     "name": "left column paragraph",
+     "ops": [
+      {
+       "press": {
+        "word": "Left",
+        "n": 0
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "week."
+        }
+       ]
+      }
+     ],
+     "lines": 4,
+     "notContains": [
+      "Right",
+      "keyboards"
+     ]
+    },
+    {
+     "name": "drag into gutter stays",
+     "ops": [
+      {
+       "press": {
+        "word": "apples"
+       }
+      },
+      {
+       "drag": [
+        [
+         400,
+         77
+        ]
+       ]
+      }
+     ],
+     "expect": "apples and oranges. Fruit markets"
+    },
+    {
+     "name": "drag far right stays in column",
+     "ops": [
+      {
+       "press": {
+        "word": "apples"
+       }
+      },
+      {
+       "drag": [
+        [
+         1150,
+         77
+        ]
+       ]
+      }
+     ],
+     "expect": "apples and oranges. Fruit markets"
+    },
+    {
+     "name": "down into next paragraph same column",
+     "ops": [
+      {
+       "press": {
+        "word": "markets"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "bananas"
+        }
+       ]
+      }
+     ],
+     "contains": [
+      "markets",
+      "week.",
+      "bananas"
+     ],
+     "notContains": [
+      "Right",
+      "Laptops",
+      "shoes"
+     ]
+    },
+    {
+     "name": "right column only",
+     "ops": [
+      {
+       "press": {
+        "word": "Laptops"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "office."
+        }
+       ]
+      }
+     ],
+     "expect": "Laptops are popular because\nthey are light and easy to carty between\nhome and office.",
+     "notContains": [
+      "Left"
+     ]
+    },
+    {
+     "name": "ad not included",
+     "ops": [
+      {
+       "press": {
+        "word": "Right",
+        "n": 0
+       }
+      },
+      {
+       "drag": [
+        [
+         830,
+         125
+        ]
+       ]
+      }
+     ],
+     "notContains": [
+      "shoes",
+      "Sponsored",
+      "Free"
+     ]
+    },
+    {
+     "name": "gap above next paragraph -> its start",
+     "ops": [
+      {
+       "press": {
+        "word": "markets"
+       }
+      },
+      {
+       "drag": [
+        [
+         60,
+         259
+        ]
+       ]
+      }
+     ],
+     "expect": "markets\nopen early in the morning and close at\nnoon on most days of the week.\nLeft"
+    },
+    {
+     "name": "horizontal drag over other column joins in reading order",
+     "ops": [
+      {
+       "press": {
+        "word": "apples"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "Laptops"
+        }
+       ]
+      }
+     ],
+     "contains": [
+      "apples",
+      "week.",
+      "Right column",
+      "Laptops"
+     ],
+     "notContains": [
+      "because",
+      "shoes",
+      "bananas"
+     ]
+    },
+    {
+     "name": "triple click ad",
+     "ops": [
+      {
+       "press": {
+        "word": "shoes"
+       },
+       "clicks": 3
+      }
+     ],
+     "notContains": [
+      "computers"
+     ],
+     "contains": [
+      "Buy cheap shoes today"
+     ]
+    }
+   ]
+  },
+  {
+   "image": "tabs.png",
+   "cases": [
+    {
+     "name": "tabs between",
+     "ops": [
+      {
+       "press": {
+        "word": "Videos"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "Live"
+        }
+       ]
+      }
+     ],
+     "expect": "Videos\tShorts\tLive"
+    },
+    {
+     "name": "tabs backward",
+     "ops": [
+      {
+       "press": {
+        "word": "Live"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "Videos"
+        }
+       ]
+      }
+     ],
+     "expect": "Videos\tShorts\tLive"
+    },
+    {
+     "name": "tab drag below",
+     "ops": [
+      {
+       "press": {
+        "word": "Shorts"
+       }
+      },
+      {
+       "drag": [
+        [
+         400,
+         180
+        ]
+       ]
+      }
+     ],
+     "expect": "Shorts"
+    }
+   ]
+  },
+  {
+   "image": "table.png",
+   "cases": [
+    {
+     "name": "row across cells",
+     "ops": [
+      {
+       "press": {
+        "word": "Orange"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "out"
+        }
+       ]
+      }
+     ],
+     "expect": "Orange cake\t12.00\tSold out"
+    },
+    {
+     "name": "column down",
+     "ops": [
+      {
+       "press": {
+        "word": "Price"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "3.25"
+        }
+       ]
+      }
+     ],
+     "expect": "Price\n4.50\n12.00\n3.25"
+    },
+    {
+     "name": "lasso row",
+     "ops": [
+      {
+       "lasso": [
+        [
+         45,
+         150
+        ],
+        [
+         810,
+         150
+        ],
+        [
+         810,
+         196
+        ],
+        [
+         45,
+         196
+        ]
+       ]
+      }
+     ],
+     "expect": "Orange cake\t12.00\tSold out"
+    },
+    {
+     "name": "cell drag in empty cell space",
+     "ops": [
+      {
+       "press": {
+        "word": "Apple"
+       }
+      },
+      {
+       "drag": [
+        [
+         250,
+         110
+        ]
+       ]
+      }
+     ],
+     "expect": "Apple juice"
+    }
+   ]
+  },
+  {
+   "image": "ar_para.png",
+   "cases": [
+    {
+     "name": "arabic phrase",
+     "ops": [
+      {
+       "press": {
+        "word": "اللغة",
+        "n": 0
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "العالم."
+        }
+       ]
+      }
+     ],
+     "expect": "اللغة العربية من أكثر اللغات انتشارا في العالم.",
+     "startHandle": "right"
+    },
+    {
+     "name": "arabic backward",
+     "ops": [
+      {
+       "press": {
+        "word": "العالم."
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "اللغة",
+         "n": 0
+        }
+       ]
+      }
+     ],
+     "expect": "اللغة العربية من أكثر اللغات انتشارا في العالم.",
+     "startHandle": "right"
+    },
+    {
+     "name": "arabic two lines",
+     "ops": [
+      {
+       "press": {
+        "word": "أربعمائة"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "شخص."
+        }
+       ]
+      }
+     ],
+     "expect": "أربعمائة\nمليون شخص."
+    },
+    {
+     "name": "arabic left margin -> line end",
+     "ops": [
+      {
+       "press": {
+        "word": "انتشارا"
+       }
+      },
+      {
+       "drag": [
+        [
+         15,
+         60
+        ]
+       ]
+      }
+     ],
+     "expect": "انتشارا في العالم. ويتحدث بها أكثر من أربعمائة"
+    },
+    {
+     "name": "arabic below -> paragraph end",
+     "ops": [
+      {
+       "press": {
+        "word": "وهي"
+       }
+      },
+      {
+       "drag": [
+        [
+         400,
+         160
+        ]
+       ]
+      }
+     ],
+     "expect": "وهي لغة القرآن الكريم وتكتب من اليمين إلى اليسار."
+    },
+    {
+     "name": "arabic start handle extends right",
+     "ops": [
+      {
+       "press": {
+        "word": "العربية",
+        "n": 0
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "انتشارا"
+        }
+       ]
+      },
+      {
+       "handle": "start",
+       "drag": [
+        {
+         "word": "اللغة",
+         "n": 0
+        }
+       ]
+      }
+     ],
+     "expect": "اللغة العربية من أكثر اللغات انتشارا",
+     "startHandle": "right"
+    },
+    {
+     "name": "arabic lasso line 2",
+     "ops": [
+      {
+       "lasso": [
+        [
+         30,
+         76
+        ],
+        [
+         870,
+         76
+        ],
+        [
+         870,
+         110
+        ],
+        [
+         30,
+         110
+        ]
+       ]
+      }
+     ],
+     "expect": "مليون شخص. وهي لغة القرآن الكريم وتكتب من اليمين إلى اليسار."
+    },
+    {
+     "name": "arabic triple click",
+     "ops": [
+      {
+       "press": {
+        "word": "الثانية"
+       },
+       "clicks": 3
+      }
+     ],
+     "expect": "الفقرة الثانية تتحدث عن تاريخ الكتابة العربية وتطور الخط عبر القرون."
+    }
+   ]
+  },
+  {
+   "image": "ar_dark.png",
+   "cases": [
+    {
+     "name": "dark arabic phrase",
+     "ops": [
+      {
+       "press": {
+        "word": "اللغة",
+        "n": 0
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "انتشارا"
+        }
+       ]
+      }
+     ],
+     "expect": "اللغة العربية من أكثر اللغات انتشارا",
+     "startHandle": "right"
+    }
+   ]
+  },
+  {
+   "image": "mixed.png",
+   "cases": [
+    {
+     "name": "english inside arabic",
+     "ops": [
+      {
+       "press": {
+        "word": "برنامج"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "Word"
+        }
+       ]
+      }
+     ],
+     "expect": "برنامج Microsoft Word"
+    },
+    {
+     "name": "whole mixed rtl line",
+     "ops": [
+      {
+       "press": {
+        "word": "أفضل"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "النصوص"
+        }
+       ]
+      }
+     ],
+     "expect": "أفضل برنامج Microsoft Word لكتابة النصوص"
+    },
+    {
+     "name": "arabic inside english",
+     "ops": [
+      {
+       "press": {
+        "word": "Download"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "free"
+        }
+       ]
+      }
+     ],
+     "expect": "Download the app تحميل التطبيق for free"
+    }
+   ]
+  },
+  {
+   "image": "tiny.png",
+   "cases": [
+    {
+     "name": "body to gap -> end",
+     "ops": [
+      {
+       "press": {
+        "word": "Meeting"
+       }
+      },
+      {
+       "drag": [
+        [
+         700,
+         90
+        ]
+       ]
+      }
+     ],
+     "contains": [
+      "call."
+     ],
+     "notContains": [
+      "Reply",
+      "Inbox",
+      "Starred"
+     ]
+    },
+    {
+     "name": "sidebar list",
+     "ops": [
+      {
+       "press": {
+        "word": "Inbox"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "Spam"
+        }
+       ]
+      }
+     ],
+     "expect": "Inbox\nStarred\nSnoozed\nSent\nDrafts\nSpam"
+    },
+    {
+     "name": "body drag into sidebar gap",
+     "ops": [
+      {
+       "press": {
+        "word": "Meeting"
+       }
+      },
+      {
+       "drag": [
+        [
+         220,
+         40
+        ]
+       ]
+      }
+     ],
+     "expect": "Meeting"
+    }
+   ]
+  },
+  {
+   "image": "real2.png",
+   "cases": [
+    {
+     "name": "arabic cell only",
+     "ops": [
+      {
+       "press": [
+        505,
+        218
+       ]
+      },
+      {
+       "drag": [
+        [
+         470,
+         300
+        ]
+       ]
+      }
+     ],
+     "notContains": [
+      "Speed",
+      "Now",
+      "Deploy",
+      "Copy"
+     ],
+     "lines": 5
+    },
+    {
+     "name": "bullet two lines",
+     "ops": [
+      {
+       "press": {
+        "word": "Speed:"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "screenshot,"
+        }
+       ]
+      }
+     ],
+     "expect": "Speed: about 3 seconds for that\nscreenshot,"
+    },
+    {
+     "name": "ad text not joined to body",
+     "ops": [
+      {
+       "press": {
+        "word": "Speed:"
+       }
+      },
+      {
+       "drag": [
+        [
+         900,
+         352
+        ]
+       ]
+      }
+     ],
+     "notContains": [
+      "Deploy",
+      "Tess.cs",
+      "CaptureOverlay.cs"
+     ]
+    }
+   ]
+  },
+  {
+   "image": "real3.png",
+   "cases": [
+    {
+     "name": "paragraph",
+     "ops": [
+      {
+       "press": {
+        "word": "Our"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "Why"
+        }
+       ]
+      }
+     ],
+     "contains": [
+      "Our systems",
+      "requests, and not a robot."
+     ],
+     "notContains": [
+      "About",
+      "IP"
+     ],
+     "lines": 3
+    },
+    {
+     "name": "url line",
+     "ops": [
+      {
+       "press": {
+        "word": "URL:"
+       }
+      },
+      {
+       "drag": [
+        [
+         700,
+         604
+        ]
+       ]
+      }
+     ],
+     "contains": [
+      "URL:"
+     ],
+     "notContains": [
+      "Time"
+     ]
+    }
+   ]
+  },
+  {
+   "image": "big.png",
+   "cases": [
+    {
+     "name": "long drag perf",
+     "ops": [
+      {
+       "press": {
+        "word": "alpha",
+        "n": 0
+       }
+      },
+      {
+       "drag": [
+        [
+         400,
+         500
+        ],
+        [
+         1500,
+         900
+        ],
+        [
+         20,
+         980
+        ],
+        {
+         "word": "END",
+         "n": 0
+        }
+       ]
+      }
+     ],
+     "contains": [
+      "END"
+     ],
+     "notContains": [
+      "END1"
+     ],
+     "lines": 25
+    },
+    {
+     "name": "select all perf",
+     "ops": [
+      {
+       "selectAll": true
+      }
+     ],
+     "contains": [
+      "END3"
+     ]
+    }
+   ]
+  },
+  {
+   "image": "arwiki.jpg",
+   "cases": [
+    {
+     "name": "body three lines",
+     "ops": [
+      {
+       "press": {
+        "word": "هذه"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "التعداد"
+        }
+       ]
+      }
+     ],
+     "lines": 3,
+     "notContains": [
+      "العاصمة"
+     ],
+     "startHandle": "right"
+    },
+    {
+     "name": "body drag into gap stays",
+     "ops": [
+      {
+       "press": {
+        "word": "هذه"
+       }
+      },
+      {
+       "drag": [
+        [
+         285,
+         292
+        ]
+       ]
+      }
+     ],
+     "lines": 1,
+     "notContains": [
+      "العاصمة"
+     ]
+    },
+    {
+     "name": "body far left over infobox picture stays",
+     "ops": [
+      {
+       "press": {
+        "word": "هي"
+       }
+      },
+      {
+       "drag": [
+        [
+         140,
+         450
+        ]
+       ]
+      }
+     ],
+     "notContains": [
+      "العاصمة"
+     ]
+    }
+   ]
+  },
+  {
+   "image": "real4.png",
+   "cases": [
+    {
+     "name": "mixed list arabic down to english",
+     "ops": [
+      {
+       "press": {
+        "word": "ضياء"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "argon"
+        }
+       ]
+      }
+     ],
+     "contains": [
+      "ضياء",
+      "عيثت سمرين",
+      "Xiaomi18",
+      "argon"
+     ],
+     "notContains": [
+      "Did you mean",
+      "Ghaith",
+      "Bing"
+     ]
+    },
+    {
+     "name": "mixed list english up to arabic",
+     "ops": [
+      {
+       "press": {
+        "word": "argon"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "ضياء"
+        }
+       ]
+      }
+     ],
+     "contains": [
+      "ضياء",
+      "عيثت سمرين",
+      "Xiaomi18",
+      "argon"
+     ],
+     "notContains": [
+      "Did you mean",
+      "Ghaith",
+      "Bing"
+     ]
+    },
+    {
+     "name": "mixed list long span",
+     "ops": [
+      {
+       "press": {
+        "word": "still"
+       }
+      },
+      {
+       "drag": [
+        {
+         "word": "camera"
+        }
+       ]
+      }
+     ],
+     "contains": [
+      "still alive",
+      "castle life poland",
+      "الاتبياء",
+      "castle life",
+      "camera"
+     ],
+     "notContains": [
+      "بدون مؤثرات",
+      "Exact matches"
+     ]
+    }
+   ]
+  }
+ ]
+}
