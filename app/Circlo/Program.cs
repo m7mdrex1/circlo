@@ -133,7 +133,7 @@ namespace Circlo
             {
                 tray.ShowBalloonTip(5000, "Circlo is running",
                     HotkeyRegistered
-                        ? $"Press {AppSettings.Current.HotkeyText()} to Circle to Search. Drag a file and click the mouse wheel for file tools. Right-click this icon for Settings."
+                        ? $"Press {AppSettings.Current.HotkeyText()} to Circle to Search. Hold the scroll wheel down on an Explorer file and drag for file tools. Right-click this icon for Settings."
                         : $"{AppSettings.Current.HotkeyText()} is taken by another app. Pick another shortcut in Settings.",
                     Forms.ToolTipIcon.None);
                 AppSettings.Current.ShowStartupTip = false;

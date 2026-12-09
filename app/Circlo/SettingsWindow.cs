@@ -88,7 +88,7 @@ namespace Circlo
                 wheelInstructions.Text = !Program.MouseHookAvailable ? "Windows couldn’t start the mouse listener. Quit and reopen Circlo to try again."
                     : _settings.WheelTrigger == WheelTrigger.Off ? "Choose a trigger to turn the file wheel on."
                     : _settings.WheelTrigger == WheelTrigger.MiddleClick
-                    ? "Hold a file with the left button, start dragging, then click the scroll wheel. Scroll to switch modes and release over an action."
+                    ? "In Explorer, hold the scroll wheel down on a file and drag. Scroll to switch modes, then release over an action."
                     : $"Start dragging a file, then press {_settings.WheelTrigger}. Scroll to switch modes and release over an action.";
             }
             UpdateWheelInstructions();

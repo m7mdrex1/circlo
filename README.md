@@ -19,7 +19,7 @@
 
 - **Search what you see.** Press **Home**, circle a region, and look it up with Google Lens, Bing, or Yandex.
 - **Select text from an image.** Drag across recognized words to copy them. Recognition runs on your device and supports English and Arabic with the relevant Windows OCR packs.
-- **Work with a file mid-drag.** Hold a file with the left button in Explorer and start dragging. Click the scroll wheel while still holding the file. Scroll to switch between Convert, Tools, and Actions, then release over a target.
+- **Work with a file mid-drag.** In Explorer, press and hold the scroll wheel on a file, then move the mouse to open the wheel. Scroll to switch between Convert, Tools, and Actions, then release over a target. You can also start a regular left-button drag and click the scroll wheel during it.
 - **Scan a code on your screen.** Circle a QR code or barcode to read it locally.
 
 File tools, OCR, and QR decoding run locally. When you choose web search or translation, Circlo sends the selected image or text to that service. Image search uses provider endpoints that can change.

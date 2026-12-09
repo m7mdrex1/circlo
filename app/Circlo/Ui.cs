@@ -117,11 +117,12 @@ namespace Circlo
     internal class TrayMenu : Window
     {
         private static TrayMenu _open;
+        private bool _closing;
         public readonly StackPanel Panel = new StackPanel { Margin = new Thickness(5) };
 
         public static TrayMenu Begin()
         {
-            _open?.Close();
+            _open?.Dismiss();
             return _open = new TrayMenu();
         }
 
@@ -136,13 +137,24 @@ namespace Circlo
                 BorderBrush = Ink.Hairline, BorderThickness = new Thickness(1), Child = Panel,
                 Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 24, ShadowDepth = 4, Opacity = 0.5 }
             };
-            Deactivated += (s, e) => Close();
-            KeyDown += (s, e) => { if (e.Key == Key.Escape) Close(); };
+            Closing += (s, e) => _closing = true;
+            Deactivated += (s, e) => Dismiss();
+            KeyDown += (s, e) => { if (e.Key == Key.Escape) Dismiss(); };
             Closed += (s, e) => { if (_open == this) _open = null; };
         }
 
+        private void Dismiss()
+        {
+            if (!_closing) Close();
+        }
+
         public void Add(string label, Action act, string glyph = null, string hint = null) =>
-            Panel.Children.Add(DarkMenu.Row(label, () => { Close(); act(); }, true, glyph, hint));
+            Panel.Children.Add(DarkMenu.Row(label, () =>
+            {
+                if (_closing) return;
+                Dismiss();
+                Dispatcher.BeginInvoke(act);
+            }, true, glyph, hint));
 
         /// <summary>Shows the menu with its bottom-right corner at the cursor (above the taskbar), fading in.</summary>
         public void ShowAtCursor()

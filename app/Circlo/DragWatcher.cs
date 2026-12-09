@@ -9,6 +9,8 @@ namespace Circlo
         private IntPtr _mouseHook, _keyHook;
         private readonly Native.HookProc _mouseProc, _keyProc;
         private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
+        private readonly ShellMiddleDrag _middleDrag;
+        private bool _ignorePhysicalLeftUp;
         private readonly WheelGesture _gesture = new(
             Math.Max(1, Native.GetSystemMetrics(Native.SM_CXDRAG) / 2),
             Math.Max(1, Native.GetSystemMetrics(Native.SM_CYDRAG) / 2));
@@ -17,7 +19,12 @@ namespace Circlo
         private IntPtr _downWindow;
         private bool? _fromExplorer;
 
-        public DragWatcher() { _mouseProc = MouseProc; _keyProc = KeyProc; }
+        public DragWatcher()
+        {
+            _mouseProc = MouseProc;
+            _keyProc = KeyProc;
+            _middleDrag = new ShellMiddleDrag(_ui);
+        }
 
         public bool Start()
         {
@@ -29,6 +36,7 @@ namespace Circlo
 
         public void Stop()
         {
+            _middleDrag.Stop();
             if (_mouseHook != IntPtr.Zero) Native.UnhookWindowsHookEx(_mouseHook);
             if (_keyHook != IntPtr.Zero) Native.UnhookWindowsHookEx(_keyHook);
         }
@@ -55,31 +63,48 @@ namespace Circlo
             {
                 var info = *(Native.MSLLHOOKSTRUCT*)lParam;
                 var trigger = AppSettings.Current.WheelTrigger;
-                switch (wParam.ToInt32())
+                int message = wParam.ToInt32();
+                bool ownInput = info.extra == ShellMiddleDrag.MouseInput.Tag;
+                if (ownInput && message is Native.WM_MBUTTONDOWN or Native.WM_MBUTTONUP)
+                    return Native.CallNextHookEx(_mouseHook, nCode, wParam, lParam);
+                switch (message)
                 {
                     case Native.WM_LBUTTONDOWN:
+                        if (!ownInput && _middleDrag.IsDragging)
+                        {
+                            _ignorePhysicalLeftUp = true;
+                            return (IntPtr)1;
+                        }
+                        if (!ownInput) _middleDrag.LeftPressed();
                         _downWindow = Native.WindowFromPoint(info.pt);
                         _fromExplorer = null;
                         _gesture.Begin(info.pt, trigger == WheelTrigger.MiddleClick);
                         break;
                     case Native.WM_MOUSEMOVE:
+                        if (!ownInput) _middleDrag.Move(info.pt, _gesture.HorizontalThreshold, _gesture.VerticalThreshold);
                         if (_gesture.Move(info.pt) && trigger == WheelTrigger.MiddleClick && SourceAllowed())
                             QueueWheel(info.pt);
                         break;
                     case Native.WM_LBUTTONUP:
+                        if (!ownInput && _ignorePhysicalLeftUp)
+                        {
+                            _ignorePhysicalLeftUp = false;
+                            return (IntPtr)1;
+                        }
                         EndDrag();
                         break;
                     case Native.WM_MBUTTONDOWN:
                         bool canArm = trigger == WheelTrigger.MiddleClick && _gesture.LeftDown && SourceAllowed();
                         if (canArm) _gesture.Move(info.pt);
                         if (_gesture.MiddleDown(canArm)) QueueWheel(info.pt);
-                        if (canArm)
+                        if (canArm || (trigger == WheelTrigger.MiddleClick && !_gesture.LeftDown && _middleDrag.Begin(info.pt)))
                         {
                             _swallowMiddleUp = true;
                             return (IntPtr)1;
                         }
                         break;
                     case Native.WM_MBUTTONUP:
+                        _middleDrag.End();
                         _gesture.MiddleUp();
                         if (_swallowMiddleUp) { _swallowMiddleUp = false; return (IntPtr)1; }
                         break;
@@ -110,8 +135,11 @@ namespace Circlo
                 int msg = wParam.ToInt32();
                 var info = *(Native.KBDLLHOOKSTRUCT*)lParam;
                 bool down = msg is Native.WM_KEYDOWN or Native.WM_SYSKEYDOWN;
-                if (down && info.vkCode == 0x1B && _gesture.LeftDown)
-                    EndDrag();
+                if (down && info.vkCode == 0x1B)
+                {
+                    _middleDrag.End(cancelled: true);
+                    if (_gesture.LeftDown) EndDrag();
+                }
                 else if (down && info.vkCode != _heldKey && MatchesTrigger(info.vkCode, AppSettings.Current.WheelTrigger))
                 {
                     _heldKey = info.vkCode;
@@ -139,6 +167,8 @@ namespace Circlo
         public int Id { get; private set; }
         public bool LeftDown { get; private set; }
         public bool Dragging { get; private set; }
+        public int HorizontalThreshold => horizontalThreshold;
+        public int VerticalThreshold => verticalThreshold;
 
         public void Begin(Native.POINT point, bool middleEnabled)
         {

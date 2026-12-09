@@ -78,7 +78,7 @@ Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::
     elseif (Test-Path -LiteralPath $startupShortcut) { Remove-Item -LiteralPath $startupShortcut }
 
     Start-Process -FilePath $exe -WorkingDirectory $dest -WindowStyle Hidden
-    Say "Circlo is installed.`n`n- Default shortcut: Home for Circle to Search`n- Drag a file and click the mouse wheel for file tools`n`nUninstall from Start menu > Circlo > Uninstall Circlo."
+    Say "Circlo is installed.`n`n- Default shortcut: Home for Circle to Search`n- Hold the scroll wheel down on a file in Explorer and drag for file tools`n`nUninstall from Start menu > Circlo > Uninstall Circlo."
 }
 catch {
     Say ("Circlo could not be installed:`n" + $_.Exception.Message) 'Error'
