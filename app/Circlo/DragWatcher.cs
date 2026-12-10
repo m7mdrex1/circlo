@@ -47,13 +47,13 @@ namespace Circlo
             return _fromExplorer ??= Native.ProcessNameOf(_downWindow) == "explorer.exe";
         }
 
-        private void QueueWheel(Native.POINT origin, int direction = 1)
+        private void QueueWheel(Native.POINT origin)
         {
             int drag = _gesture.Id;
             _ui.BeginInvoke(DispatcherPriority.Input, new Action(() =>
             {
                 if (!_gesture.Dragging || drag != _gesture.Id) return;
-                WheelWindow.ShowForDrag(drag, origin, direction);
+                WheelWindow.ShowForDrag(drag, origin);
             }));
         }
 
@@ -107,14 +107,6 @@ namespace Circlo
                         _middleDrag.End();
                         _gesture.MiddleUp();
                         if (_swallowMiddleUp) { _swallowMiddleUp = false; return (IntPtr)1; }
-                        break;
-                    case Native.WM_MOUSEWHEEL:
-                        if (_gesture.Dragging && WheelWindow.IsOpenFor(_gesture.Id))
-                        {
-                            short delta = (short)(info.mouseData >> 16);
-                            if (delta != 0) QueueWheel(info.pt, delta < 0 ? 1 : -1);
-                            return (IntPtr)1;
-                        }
                         break;
                 }
             }

@@ -86,14 +86,14 @@ namespace Circlo
             void UpdateWheelInstructions()
             {
                 wheelInstructions.Text = !Program.MouseHookAvailable ? "Windows couldn’t start the mouse listener. Quit and reopen Circlo to try again."
-                    : _settings.WheelTrigger == WheelTrigger.Off ? "Choose a trigger to turn the file wheel on."
+                    : _settings.WheelTrigger == WheelTrigger.Off ? "Choose a trigger to turn the file menu on."
                     : _settings.WheelTrigger == WheelTrigger.MiddleClick
-                    ? "In Explorer, hold the scroll wheel down on a file and drag. Scroll to switch modes, then release over an action."
-                    : $"Start dragging a file, then press {_settings.WheelTrigger}. Scroll to switch modes and release over an action.";
+                    ? "In Explorer, hold the scroll wheel down on a file and drag. Hover over a category, then release on an action."
+                    : $"Start dragging a file, then press {_settings.WheelTrigger}. Hover over a category, then release on an action.";
             }
             UpdateWheelInstructions();
-            root.Children.Add(Section("File wheel",
-                Row("Open the wheel with", null, Choice(triggers, (int)_settings.WheelTrigger,
+            root.Children.Add(Section("File menu",
+                Row("Open the menu with", null, Choice(triggers, (int)_settings.WheelTrigger,
                     i => { _settings.WheelTrigger = (WheelTrigger)i; _settings.Save(); UpdateWheelInstructions(); })),
                 wheelInstructions,
                 Row("Only open in File Explorer or on the desktop", null, Check(_settings.WheelOnlyFromExplorer,

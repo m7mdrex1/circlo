@@ -7,8 +7,8 @@ Circlo runs in the system tray (bottom-right, near the clock).
 Use it
 - Circle to Search: press the Home key (change it in Settings).
   Circle anything to search it with Google Lens / Bing / Yandex, or press on text to select and copy it.
-- File wheel: hold the scroll wheel down on a file in Explorer and move the mouse.
-  Scroll to switch between Convert, Tools and Actions, then release over a choice.
+- File menu: hold the scroll wheel down on a file in Explorer and move the mouse.
+  Hover over a category to open its choices, then release over an action.
 - Settings: right-click the tray icon > Settings (or double-click the icon).
 
 Optional

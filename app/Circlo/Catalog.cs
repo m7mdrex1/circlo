@@ -17,37 +17,68 @@ namespace Circlo
         private static readonly string[] AvExts = { ".mp4", ".mov", ".mkv", ".webm", ".avi", ".wmv", ".mp3", ".m4a", ".wav", ".flac", ".ogg", ".opus", ".aiff", ".wma" };
         private static readonly string[] AudioExts = { ".mp3", ".m4a", ".wav", ".flac", ".ogg", ".opus", ".aiff", ".wma" };
 
-        public static WheelItem[] For(WheelMode mode) => mode switch
+        public static readonly FileMenuGroup[] Groups =
         {
-            WheelMode.Convert => new[]
+            new("Convert", "\uE8AB", new[]
             {
-                Conv("PNG"), Conv("JPG"), Conv("WEBP"), Conv("TIFF"), Conv("GIF"), Conv("MP4"), Conv("MP3"), Conv("WAV")
-            },
-            WheelMode.Tools => new[]
+                Conv("PNG", FileKind.Image, "Image only"),
+                Conv("JPG", FileKind.Image, "Image only", ".jpeg"),
+                Conv("WEBP", FileKind.Image, "Image only"),
+                Conv("TIFF", FileKind.Image, "Image only", ".tif"),
+                Conv("GIF", FileKind.Image | FileKind.Video, "Image or video only"),
+                Conv("MP4", FileKind.Video, "Video only"),
+                Conv("MP3", FileKind.Audio | FileKind.Video, "Audio or video only"),
+                Conv("WAV", FileKind.Audio | FileKind.Video, "Audio or video only"),
+                new WheelItem("Smaller copy", "Compress the files", fs => Each(fs, Compress),
+                    Allowed: FileKind.Image | FileKind.Audio | FileKind.Video, Restriction: "Image, audio or video only")
+            }),
+            new("Edit image", "\uE70F", new[]
             {
-                new WheelItem("Compress", "Smaller JPG for images, re-encoded MP4 for video", fs => Each(fs, Compress)),
-                new WheelItem("Resize 50%", "Halve image dimensions", fs => Each(fs, f => ResizeImage(f, 0.5))),
-                new WheelItem("Strip metadata", "Remove EXIF/GPS by re-encoding pixels only", fs => Each(fs, StripMetadata)),
-                new WheelItem("Gray", "Black & white copy of an image", fs => Each(fs, Grayscale)),
-                new WheelItem("Zip", "Zip the selection into one archive", Zip),
-                new WheelItem("Unzip", "Extract .zip archives next to themselves", fs => Each(fs, Unzip)),
-                new WheelItem("Extract audio", "Pull the audio track out of a video as MP3", fs => Each(fs, f => Ffmpeg(f, ".mp3", "-vn -q:a 2"))),
-            },
-            _ => new[]
+                new WheelItem("Resize 50%", "Halve image dimensions", fs => Each(fs, f => ResizeImage(f, 0.5)), Allowed: FileKind.Image, Restriction: "Image only"),
+                new WheelItem("Strip metadata", "Remove embedded camera and GPS details", fs => Each(fs, StripMetadata), Allowed: FileKind.Image, Restriction: "Image only"),
+                new WheelItem("Gray", "Make a grayscale copy", fs => Each(fs, Grayscale), Allowed: FileKind.Image, Restriction: "Image only")
+            }),
+            new("Archive", "\uE7B8", new[]
             {
-                new WheelItem("Copy", "Copy files to the clipboard, ready to paste in Explorer", CopyFiles, RunsOnUi: true),
+                new WheelItem("Zip", "Pack the selection into one ZIP", Zip),
+                new WheelItem("Unzip", "Extract archives beside the originals", fs => Each(fs, Unzip), Allowed: FileKind.Zip, Restriction: "ZIP archive only")
+            }),
+            new("File actions", "\uE8B7", new[]
+            {
+                new WheelItem("Copy", "Copy files for pasting in Explorer", CopyFiles, RunsOnUi: true),
                 new WheelItem("Move…", "Move the originals to a folder you pick", MoveFiles, RunsOnUi: true),
-                new WheelItem("Copy path", "Full paths as text, one per line", fs => Clipboard.SetText(string.Join(Environment.NewLine, fs)), RunsOnUi: true),
-                new WheelItem("Terminal", "Open the (containing) folder in Windows Terminal", OpenTerminal, RunsOnUi: true),
-                new WheelItem("Shelf", "Park files in a floating shelf to drag out later", fs => ShelfWindow.Instance.Add(fs), RunsOnUi: true),
-                new WheelItem("Reveal", "Show in File Explorer", fs => Process.Start("explorer.exe", $"/select,\"{fs[0]}\""), RunsOnUi: true),
-            }
+                new WheelItem("Copy path", "Copy the full paths as text", fs => Clipboard.SetText(string.Join(Environment.NewLine, fs)), RunsOnUi: true),
+                new WheelItem("Shelf", "Keep the files on the floating shelf", fs => ShelfWindow.Instance.Add(fs), RunsOnUi: true),
+                new WheelItem("Reveal", "Select the first file in Explorer", fs => Process.Start("explorer.exe", $"/select,\"{fs[0]}\""), RunsOnUi: true),
+                new WheelItem("Terminal", "Open a terminal in the containing folder", OpenTerminal, RunsOnUi: true)
+            })
         };
 
-        // ---------- conversion ----------
+        public static FileKind KindOf(string path)
+        {
+            if (Directory.Exists(path)) return FileKind.Folder;
+            if (IsImage(path)) return FileKind.Image;
+            string ext = Path.GetExtension(path).ToLowerInvariant();
+            if (AudioExts.Contains(ext)) return FileKind.Audio;
+            if (AvExts.Contains(ext)) return FileKind.Video;
+            return ext == ".zip" ? FileKind.Zip : FileKind.Other;
+        }
 
-        private static WheelItem Conv(string fmt) =>
-            new WheelItem(fmt, $"Convert to {fmt}", fs => Each(fs, f => ConvertTo(f, "." + fmt.ToLowerInvariant())));
+        public static WheelItem FindCommand(string label)
+        {
+            if (label.Equals("Extract audio", StringComparison.OrdinalIgnoreCase)) label = "MP3";
+            if (label.Equals("Compress", StringComparison.OrdinalIgnoreCase)) label = "Smaller copy";
+            return Groups.SelectMany(group => group.Items).FirstOrDefault(item =>
+                !item.RunsOnUi && item.Label.Equals(label, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static WheelItem Conv(string format, FileKind allowed, string restriction, string alias = null)
+        {
+            string ext = "." + format.ToLowerInvariant();
+            string hint = format is "MP3" or "WAV" ? "Save the audio track" : $"Convert to {format}";
+            return new WheelItem(format, hint, fs => Each(fs, f => ConvertTo(f, ext)), Allowed: allowed,
+                Restriction: restriction, Extension: ext, AlternateExtension: alias);
+        }
 
         private static void ConvertTo(string src, string ext)
         {

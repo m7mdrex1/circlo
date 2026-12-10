@@ -18,8 +18,7 @@ namespace Circlo
             // Headless mode: Circlo.exe --run <WheelLabel> <file>...   (same actions as the wheel)
             if (args.Length >= 3 && args[0] == "--run")
             {
-                var item = Catalog.For(WheelMode.Convert).Concat(Catalog.For(WheelMode.Tools))
-                    .FirstOrDefault(i => string.Equals(i.Label, args[1], StringComparison.OrdinalIgnoreCase));
+                var item = Catalog.FindCommand(args[1]);
                 if (item == null) { Console.Error.WriteLine("Unknown action " + args[1]); return 2; }
                 try { item.Action(args.Skip(2).ToArray()); Console.WriteLine("ok"); return 0; }
                 catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
@@ -79,12 +78,8 @@ namespace Circlo
                     w.Close();
                 }
                 SettingsWindow.ShowSingle(); Snap(Application.Current.Windows.OfType<SettingsWindow>().First(), "settings");
-                foreach (WheelMode m in Enum.GetValues(typeof(WheelMode)))
-                {
-                    WheelWindow.Open(m);
-                    var ww = Application.Current.Windows.OfType<WheelWindow>().First();
-                    Snap(ww, "wheel-" + m.ToString().ToLowerInvariant());
-                }
+                Snap(WheelWindow.Preview(false), "file-menu");
+                Snap(WheelWindow.Preview(true), "file-menu-convert");
                 return 0;
             }
 

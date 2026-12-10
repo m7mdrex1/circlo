@@ -1,103 +1,133 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Shapes;
 using System.Windows.Threading;
 
 namespace Circlo
 {
-    public enum WheelMode { Convert, Tools, Actions }
-
-    /// <summary>A non-activating ring of file-drop targets.</summary>
-    public class WheelWindow : Window
+    /// <summary>A non-activating drop menu with one level of contextual choices.</summary>
+    public sealed class WheelWindow : Window
     {
-        private const double Size = 432, Outer = 190, Inner = 79, Corner = 10, Gap = 0.047;
-        private static readonly Color Target = Color.FromRgb(34, 36, 47), Selected = Color.FromRgb(62, 55, 96);
-        private static readonly Color Accent = Color.FromRgb(193, 178, 255);
+        private const int MenuWidth = 212, OptionsWidth = 246, Gap = 6, MenuHeight = 354;
+        private const int TotalWidth = MenuWidth + Gap + OptionsWidth;
+        private static readonly Brush Clear = Brushes.Transparent, Active = Ink.Brush(Color.FromRgb(54, 47, 82));
+        private static readonly Brush Muted = Ink.Brush(Color.FromRgb(160, 158, 174));
         private static WheelWindow _current;
         private readonly int _drag;
-        private WheelMode _mode;
+        private readonly Canvas _surface = new() { Width = TotalWidth, Height = MenuHeight };
+        private readonly StackPanel _categoryPanel = new(), _optionPanel = new();
+        private readonly TextBlock _fileName = Text("Drag files here", 12, Ink.Brush(Ink.Text2));
+        private readonly List<(Border Row, FileMenuGroup Group)> _categories = new();
+        private readonly List<(Border Row, WheelItem Item, bool Enabled)> _options = new();
+        private readonly Border _menu, _flyout;
+        private string[] _files;
+        private FileKind _kinds;
+        private FileMenuGroup _group;
         private DispatcherTimer _closeTimer;
-        private readonly Canvas _canvas = new() { Width = Size, Height = Size };
-        private readonly Canvas _segments = new() { Width = Size, Height = Size };
-        private readonly TextBlock _title = new() { FontSize = 19, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, TextAlignment = TextAlignment.Center };
-        private readonly TextBlock _hint = new() { FontSize = 11, Foreground = Ink.Brush(Ink.Text2), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 0) };
-        private readonly StackPanel _steps = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 12, 0, 0) };
 
-        public static bool IsOpenFor(int drag) => _current?._drag == drag;
-
-        internal static void ShowForDrag(int drag, Native.POINT origin, int direction)
+        internal static void ShowForDrag(int drag, Native.POINT origin)
         {
-            if (IsOpenFor(drag)) { _current.Cycle(direction); return; }
+            if (_current?._drag == drag) return;
             _current?.Close();
-            _current = new WheelWindow(WheelMode.Convert, drag, origin);
+            _current = new WheelWindow(drag, origin);
             _current.Show();
         }
 
-        public static void Open(WheelMode mode)
+        internal static WheelWindow Preview(bool expanded)
         {
-            if (_current != null) { _current.SetMode(mode); return; }
-            Native.GetCursorPos(out var origin);
-            _current = new WheelWindow(mode, -1, origin);
-            _current.Show();
-        }
-
-        private void Cycle(int direction)
-        {
-            int size = Enum.GetValues<WheelMode>().Length;
-            SetMode((WheelMode)(((int)_mode + direction + size) % size));
+            var window = new WheelWindow(-1, default);
+            window.SetFiles(new[] { "Photo.png" });
+            if (expanded) window.Expand(Catalog.Groups[0]);
+            return window;
         }
 
         public static void CloseSoon(int drag)
         {
-            if (!IsOpenFor(drag)) return;
             var window = _current;
+            if (window?._drag != drag) return;
             window._closeTimer?.Stop();
             window._closeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
             window._closeTimer.Tick += (s, e) => window.Close();
             window._closeTimer.Start();
         }
 
-        private WheelWindow(WheelMode mode, int drag, Native.POINT origin)
+        private WheelWindow(int drag, Native.POINT origin)
         {
             _drag = drag;
-            Title = "Circlo File Wheel";
+            Title = "Circlo File Menu";
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
             Background = Brushes.Transparent;
+            ShowInTaskbar = ShowActivated = false;
             Topmost = true;
-            ShowInTaskbar = false;
-            ShowActivated = false;
             ResizeMode = ResizeMode.NoResize;
-            Width = Height = Size;
+            Width = TotalWidth;
+            Height = MenuHeight;
             FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
             UseLayoutRounding = true;
+            AllowDrop = true;
 
-            AddDisc(Outer + 8, Ink.Brush(Color.FromRgb(19, 20, 27)), Ink.Hairline);
-            _canvas.Children.Add(_segments);
-            AddDisc(Inner - 5, Ink.Brush(Color.FromRgb(27, 28, 38)), Ink.Brush(Color.FromRgb(63, 63, 80)));
-            var hub = new StackPanel { Width = 126, Height = 112, IsHitTestVisible = false };
-            hub.Children.Add(_title);
-            hub.Children.Add(_hint);
-            hub.Children.Add(_steps);
-            Canvas.SetLeft(hub, (Size - hub.Width) / 2);
-            Canvas.SetTop(hub, Size / 2 - 36);
-            _canvas.Children.Add(hub);
-            Content = new Viewbox { Child = _canvas };
-            SetMode(mode, animate: false);
+            var source = new StackPanel { Margin = new Thickness(9, 6, 9, 9) };
+            source.Children.Add(Text("File menu", 16, Ink.Brush(Ink.Text), true));
+            source.Children.Add(_fileName);
+            _categoryPanel.Children.Add(source);
+            foreach (var group in Catalog.Groups)
+            {
+                var chevron = new TextBlock { Text = "\uE76C", FontFamily = Glyphs.Font, FontSize = 10, Foreground = Muted,
+                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+                var content = new DockPanel();
+                DockPanel.SetDock(chevron, Dock.Right);
+                content.Children.Add(chevron);
+                var glyph = new TextBlock { Text = group.Glyph, FontFamily = Glyphs.Font, FontSize = 15,
+                    Width = 25, Foreground = Ink.Brush(Ink.Text2), VerticalAlignment = VerticalAlignment.Center };
+                content.Children.Add(glyph);
+                content.Children.Add(Text(group.Label, 13, Ink.Brush(Ink.Text), true));
+                var row = Row(content, 42, group.Label);
+                _categories.Add((row, group));
+                _categoryPanel.Children.Add(row);
+            }
 
-            SourceInitialized += (s, e) => Position(origin);
-            Loaded += (s, e) => Motion.Appear(_canvas);
+            _menu = Card(MenuWidth, _categoryPanel);
+            _flyout = Card(OptionsWidth, _optionPanel);
+            _flyout.Visibility = Visibility.Collapsed;
+            Canvas.SetLeft(_flyout, MenuWidth + Gap);
+            _surface.Children.Add(_menu);
+            _surface.Children.Add(_flyout);
+            Content = new Viewbox { Child = _surface };
+
+            if (drag >= 0) SourceInitialized += (s, e) => Position(origin);
+            PreviewDragEnter += Track;
+            PreviewDragOver += Track;
+            PreviewDrop += DropFile;
             Closed += (s, e) =>
             {
                 _closeTimer?.Stop();
                 if (_current == this) _current = null;
             };
+        }
+
+        private static TextBlock Text(string value, double size, Brush brush, bool strong = false) =>
+            new() { Text = value, FontSize = size, Foreground = brush, FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal,
+                VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+
+        private static Border Card(double width, UIElement child) =>
+            new() { Width = width, CornerRadius = new CornerRadius(13), Padding = new Thickness(6),
+                Background = Ink.Brush(Ink.Surface), BorderBrush = Ink.Brush(Color.FromRgb(49, 49, 62)), BorderThickness = new Thickness(1), Child = child };
+
+        private static Border Row(UIElement child, double height, string description)
+        {
+            var row = new Border { Height = height, Padding = new Thickness(9, 0, 9, 0), CornerRadius = new CornerRadius(7),
+                Background = Clear, Child = child };
+            AutomationProperties.SetName(row, description);
+            return row;
         }
 
         private void Position(Native.POINT origin)
@@ -107,115 +137,100 @@ namespace Circlo
                 Native.GetWindowLong(hwnd, Native.GWL_EXSTYLE) | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW);
             var area = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(origin.X, origin.Y)).WorkingArea;
             const uint flags = Native.SWP_NOZORDER | Native.SWP_NOACTIVATE;
-            // Move to the destination monitor before reading its DPI.
             Native.SetWindowPos(hwnd, IntPtr.Zero, origin.X, origin.Y, 0, 0, flags | Native.SWP_NOSIZE);
-            double scale = Math.Max(96u, Native.GetDpiForWindow(hwnd)) / 96.0;
-            int pixels = Math.Min((int)Math.Round(Size * scale), Math.Min(area.Width, area.Height));
-            Native.SetWindowPos(hwnd, IntPtr.Zero,
-                Math.Clamp(origin.X - pixels / 2, area.Left, area.Right - pixels),
-                Math.Clamp(origin.Y - pixels / 2, area.Top, area.Bottom - pixels),
-                pixels, pixels, flags);
-        }
-
-        private void AddDisc(double radius, Brush fill, Brush stroke)
-        {
-            var disc = new Ellipse { Width = 2 * radius, Height = 2 * radius, Fill = fill, Stroke = stroke, StrokeThickness = 1 };
-            Canvas.SetLeft(disc, Size / 2 - radius);
-            Canvas.SetTop(disc, Size / 2 - radius);
-            _canvas.Children.Add(disc);
-        }
-
-        private void SetMode(WheelMode mode, bool animate = true)
-        {
-            _mode = mode;
-            _title.Text = mode.ToString();
-            _hint.Text = "Scroll to switch mode";
-            _steps.Children.Clear();
-            foreach (WheelMode entry in Enum.GetValues<WheelMode>())
-                _steps.Children.Add(new Border { Width = entry == mode ? 16 : 5, Height = 4, Margin = new Thickness(2, 0, 2, 0),
-                    CornerRadius = new CornerRadius(2), Background = Ink.Brush(entry == mode ? Accent : Color.FromRgb(82, 83, 103)) });
-
-            _segments.Children.Clear();
-            var items = Catalog.For(mode);
-            double step = 2 * Math.PI / items.Length;
-            for (int i = 0; i < items.Length; i++)
+            double dpi = Native.GetDpiForWindow(hwnd) / 96.0;
+            double scale = Math.Min(dpi > 0 ? dpi : 1, Math.Min(area.Width / (double)TotalWidth, area.Height / (double)MenuHeight));
+            int width = (int)(TotalWidth * scale), height = (int)(MenuHeight * scale);
+            bool left = origin.X + width - 24 * scale > area.Right && origin.X - area.Left > area.Right - origin.X;
+            if (left)
             {
-                double angle = -Math.PI / 2 + i * step;
-                AddSegment(items[i], angle - step / 2 + Gap, angle + step / 2 - Gap);
+                Canvas.SetLeft(_menu, OptionsWidth + Gap);
+                Canvas.SetLeft(_flyout, 0);
+                foreach (var entry in _categories)
+                    ((TextBlock)((DockPanel)entry.Row.Child).Children[0]).Text = "\uE76B";
             }
-            if (animate) Motion.Appear(_segments);
+            double offset = left ? OptionsWidth + Gap + 24 : 24;
+            Native.SetWindowPos(hwnd, IntPtr.Zero, Math.Clamp(origin.X - (int)(offset * scale), area.Left, area.Right - width),
+                Math.Clamp(origin.Y - (int)(25 * scale), area.Top, area.Bottom - height), width, height, flags);
         }
 
-        private static Point Polar(double radius, double angle) =>
-            new(Size / 2 + radius * Math.Cos(angle), Size / 2 + radius * Math.Sin(angle));
-
-        private static Geometry RoundedSector(double start, double end)
+        private void SetFiles(string[] files)
         {
-            double outerInset = Corner / Outer, innerInset = Corner / Inner;
-            var outline = new PathFigure { StartPoint = Polar(Inner + Corner, start), IsClosed = true };
-            outline.Segments.Add(new LineSegment(Polar(Outer - Corner, start), true));
-            outline.Segments.Add(new QuadraticBezierSegment(Polar(Outer, start), Polar(Outer, start + outerInset), true));
-            outline.Segments.Add(new ArcSegment(Polar(Outer, end - outerInset), new Size(Outer, Outer), 0, false, SweepDirection.Clockwise, true));
-            outline.Segments.Add(new QuadraticBezierSegment(Polar(Outer, end), Polar(Outer - Corner, end), true));
-            outline.Segments.Add(new LineSegment(Polar(Inner + Corner, end), true));
-            outline.Segments.Add(new QuadraticBezierSegment(Polar(Inner, end), Polar(Inner, end - innerInset), true));
-            outline.Segments.Add(new ArcSegment(Polar(Inner, start + innerInset), new Size(Inner, Inner), 0, false, SweepDirection.Counterclockwise, true));
-            outline.Segments.Add(new QuadraticBezierSegment(Polar(Inner, start), outline.StartPoint, true));
-            var geometry = new PathGeometry(new[] { outline });
-            geometry.Freeze();
-            return geometry;
+            _files = files;
+            _kinds = files.Aggregate((FileKind)0, (kinds, file) => kinds | Catalog.KindOf(file));
+            _fileName.Text = files.Length == 1 ? Path.GetFileName(files[0]) : $"{files.Length} items";
         }
 
-        private void AddSegment(WheelItem item, double start, double end)
+        private void Expand(FileMenuGroup group)
         {
-            var fill = Ink.Brush(Target);
-            var wedge = new Path { Data = RoundedSector(start, end), Fill = fill, AllowDrop = true,
-                Stroke = Ink.Hairline, StrokeThickness = 1 };
-            System.Windows.Automation.AutomationProperties.SetName(wedge, item.Label);
-            _segments.Children.Add(wedge);
-
-            var center = Polar(136, (start + end) / 2);
-            string glyph = Glyphs.For(item.Label);
-            var label = new StackPanel { Width = 94, IsHitTestVisible = false };
-            if (glyph != null)
-                label.Children.Add(new TextBlock { Text = glyph, FontFamily = Glyphs.Font, FontSize = 19,
-                    Foreground = Ink.Brush(Color.FromRgb(196, 192, 216)), TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 0, 0, 6) });
-            label.Children.Add(new TextBlock { Text = item.Label, FontSize = glyph == null ? 16 : 12, FontWeight = FontWeights.SemiBold,
-                Foreground = Brushes.White, TextAlignment = TextAlignment.Center });
-            label.Measure(new Size(label.Width, double.PositiveInfinity));
-            Canvas.SetLeft(label, center.X - label.Width / 2);
-            Canvas.SetTop(label, center.Y - label.DesiredSize.Height / 2);
-            _segments.Children.Add(label);
-
-            void Highlight(bool on)
+            if (_group == group) return;
+            _group = group;
+            foreach (var entry in _categories) entry.Row.Background = entry.Group == group ? Active : Clear;
+            _options.Clear();
+            _optionPanel.Children.Clear();
+            var title = Text(group.Label, 13, Ink.Brush(Ink.Text), true);
+            title.Margin = new Thickness(9, 6, 9, 7);
+            _optionPanel.Children.Add(title);
+            foreach (var item in group.Items)
             {
-                fill.Color = on ? Selected : Target;
-                wedge.Stroke = on ? Ink.Brush(Accent) : Ink.Hairline;
-                _hint.Text = on ? $"Release to {item.Label.ToLowerInvariant()}" : "Scroll to switch mode";
-                if (on) Motion.Appear(label);
-            }
-            void AcceptDrag(object sender, DragEventArgs e)
-            {
-                bool valid = e.Data.GetDataPresent(DataFormats.FileDrop) && (e.AllowedEffects & DragDropEffects.Copy) != 0;
-                e.Effects = valid ? DragDropEffects.Copy : DragDropEffects.None;
-                if (e.RoutedEvent == DragDrop.DragEnterEvent && valid) Highlight(true);
-                e.Handled = true;
-            }
-            wedge.DragEnter += AcceptDrag;
-            wedge.DragOver += AcceptDrag;
-            wedge.DragLeave += (s, e) => Highlight(false);
-            wedge.Drop += (s, e) =>
-            {
-                e.Handled = true;
-                e.Effects = DragDropEffects.None;
-                if ((e.AllowedEffects & DragDropEffects.Copy) != 0
-                    && e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files)
+                string unavailable = item.UnavailableFor(_files, _kinds);
+                var content = new DockPanel();
+                if (unavailable != null)
                 {
-                    e.Effects = DragDropEffects.Copy;
-                    Close();
-                    Run(item, files);
+                    var reason = Text(unavailable, 11, Muted);
+                    reason.Margin = new Thickness(8, 0, 0, 0);
+                    DockPanel.SetDock(reason, Dock.Right);
+                    content.Children.Add(reason);
                 }
-            };
+                content.Children.Add(Text(item.Label, 13, unavailable == null ? Ink.Brush(Ink.Text) : Muted, unavailable == null));
+                var row = Row(content, 34, unavailable == null ? $"{item.Label}. {item.Hint}" : $"{item.Label}. Unavailable: {unavailable}");
+                _options.Add((row, item, unavailable == null));
+                _optionPanel.Children.Add(row);
+            }
+            _flyout.Visibility = Visibility.Visible;
+        }
+
+        private static bool Over(DragEventArgs e, Border row)
+        {
+            Point p = e.GetPosition(row);
+            return row.RenderSize.Width > 0 && new Rect(row.RenderSize).Contains(p);
+        }
+
+        private void Track(object sender, DragEventArgs e)
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            if ((e.AllowedEffects & DragDropEffects.Copy) == 0) return;
+            if (_files == null)
+            {
+                if (e.Data.GetData(DataFormats.FileDrop) is not string[] { Length: > 0 } files) return;
+                SetFiles(files);
+            }
+
+            foreach (var entry in _categories)
+                if (Over(e, entry.Row)) { Expand(entry.Group); break; }
+
+            foreach (var entry in _options)
+            {
+                bool active = entry.Enabled && Over(e, entry.Row);
+                entry.Row.Background = active ? Active : Clear;
+                if (active) e.Effects = DragDropEffects.Copy;
+            }
+        }
+
+        private void DropFile(object sender, DragEventArgs e)
+        {
+            e.Handled = true;
+            e.Effects = DragDropEffects.None;
+            if ((e.AllowedEffects & DragDropEffects.Copy) == 0 || _files == null) return;
+            foreach (var entry in _options)
+            {
+                if (!entry.Enabled || !Over(e, entry.Row)) continue;
+                e.Effects = DragDropEffects.Copy;
+                Close();
+                Run(entry.Item, _files.Where(path => !entry.Item.IsSameFormat(path)).ToArray());
+                return;
+            }
         }
 
         private static void Run(WheelItem item, string[] files)
@@ -237,20 +252,33 @@ namespace Circlo
         }
     }
 
-    public record WheelItem(string Label, string Hint, Action<string[]> Action, bool RunsOnUi = false);
+    [Flags]
+    public enum FileKind { Image = 1, Video = 2, Audio = 4, Zip = 8, Folder = 16, Other = 32, All = 63 }
 
-    /// <summary>Segoe Fluent Icons glyphs for wheel items (formats show their name instead).</summary>
+    public record FileMenuGroup(string Label, string Glyph, WheelItem[] Items);
+
+    public record WheelItem(string Label, string Hint, Action<string[]> Action, bool RunsOnUi = false,
+        FileKind Allowed = FileKind.All, string Restriction = null, string Extension = null, string AlternateExtension = null)
+    {
+        public string UnavailableFor(string[] files, FileKind selection)
+        {
+            if ((selection & ~Allowed) != 0) return Restriction;
+            if (Extension != null && files.All(IsSameFormat)) return $"Already {Label}";
+            return null;
+        }
+
+        public bool IsSameFormat(string path)
+        {
+            if (Extension == null) return false;
+            string ext = Path.GetExtension(path);
+            return Extension.Equals(ext, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(AlternateExtension, ext, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     internal static class Glyphs
     {
-        public static readonly FontFamily Font = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
-        private static readonly Dictionary<string, string> Map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["Compress"] = "", ["Resize 50%"] = "", ["Strip metadata"] = "", ["Gray"] = "",
-            ["Zip"] = "", ["Unzip"] = "", ["Extract audio"] = "",
-            ["Copy"] = "", ["Move…"] = "", ["Copy path"] = "", ["Terminal"] = "",
-            ["Shelf"] = "", ["Reveal"] = ""
-        };
-        public static string For(string label) => Map.TryGetValue(label, out var g) ? g : null;
+        public static readonly FontFamily Font = new("Segoe Fluent Icons, Segoe MDL2 Assets");
     }
 
     /// <summary>Circlo brand colours.</summary>
