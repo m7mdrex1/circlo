@@ -15,6 +15,9 @@ namespace Circlo
         [STAThread]
         public static int Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == ArabicOcrInstall.WorkerArgument)
+                return ArabicOcrInstall.InstallAsAdministrator();
+
             // Headless mode: Circlo.exe --run <WheelLabel> <file>...   (same actions as the wheel)
             if (args.Length >= 3 && args[0] == "--run")
             {
@@ -80,9 +83,17 @@ namespace Circlo
                 SettingsWindow.ShowSingle(); Snap(Application.Current.Windows.OfType<SettingsWindow>().First(), "settings");
                 Snap(WheelWindow.Preview(false), "file-menu");
                 Snap(WheelWindow.Preview(true), "file-menu-convert");
+                Snap(CaptureOverlay.Preview(), "circle-to-search");
                 return 0;
             }
 
+            using var updating = new Mutex(false, "Circlo.ApplyingUpdate");
+            try
+            {
+                if (!updating.WaitOne(0)) return 0;
+            }
+            catch (AbandonedMutexException) { }
+            updating.ReleaseMutex();
             using var mutex = new Mutex(true, "Circlo.SingleInstance", out bool first);
             if (!first) return 0;
 
@@ -206,18 +217,5 @@ namespace Circlo
             catch { }
         }
 
-        /// <summary>Installs a Windows OCR language pack. Needs admin, so Windows shows a UAC prompt.</summary>
-        public static void InstallOcrLanguage(string tag)
-        {
-            try
-            {
-                var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe",
-                    $"-NoProfile -Command \"Get-WindowsCapability -Online -Name 'Language.OCR~~~{tag}~*' | Add-WindowsCapability -Online\"")
-                    { UseShellExecute = true, Verb = "runas" });
-                p.WaitForExit();
-                MessageBox.Show(p.ExitCode == 0 ? "Installed. Quit Circlo from the tray and start it again to use it." : "Install failed (exit " + p.ExitCode + ").", "Circlo");
-            }
-            catch (System.ComponentModel.Win32Exception) { /* user declined the UAC prompt */ }
-        }
     }
 }

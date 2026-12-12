@@ -3,24 +3,22 @@
 </p>
 
 <h1 align="center">Circlo</h1>
-<p align="center">Circle anything on your screen to search it. Drag a file to open a contextual action menu.</p>
+<p align="center"><strong>Circle to Search for Windows.</strong> Press Home, circle anything on your screen, and look it up.</p>
 <p align="center">
   <a href="https://github.com/m7mdrex1/circlo/releases/latest">Download for Windows</a>
   · <a href="#build-from-source">Build from source</a>
   · <a href="https://github.com/m7mdrex1/circlo/issues">Report an issue</a>
 </p>
 
-<p align="center">
-  <img src="docs/screenshots/settings.png" width="43%" alt="Circlo Settings with keyboard shortcuts and file menu controls">
-  <img src="docs/screenshots/wheel-convert.png" width="48%" alt="Circlo's file menu with an image conversion submenu and disabled video formats">
-</p>
+## Circle to Search
 
-## What you can do
+![Circlo’s Circle to Search overlay with a selected region and a Search image button](docs/screenshots/circle-to-search.png)
 
-- **Search what you see.** Press **Home**, circle a region, and look it up with Google Lens, Bing, or Yandex.
-- **Select text from an image.** Drag across recognized words to copy them. Recognition runs on your device and supports English and Arabic with the relevant Windows OCR packs.
-- **Work with a file mid-drag.** In Explorer, press and hold the scroll wheel on a file, then move the mouse. Hover over **Convert**, **Edit image**, **Archive**, or **File actions** to reveal the choices. Release over an action to apply it. Circlo dims incompatible formats and explains why they’re unavailable.
-- **Scan a code on your screen.** Circle a QR code or barcode to read it locally.
+1. Press **Home** to freeze your screen.
+2. Draw around what you want to look up.
+3. Choose **Search image** to open the results in Google Lens, Bing, or Yandex.
+
+You can also drag across on-screen text to copy it or circle a QR code to read it. Text recognition runs on your device and supports English and Arabic with the relevant Windows OCR packs.
 
 File tools, OCR, and QR decoding run locally. When you choose web search or translation, Circlo sends the selected image or text to that service. Image search uses provider endpoints that can change.
 
@@ -31,6 +29,14 @@ File tools, OCR, and QR decoding run locally. When you choose web search or tran
 3. Find Circlo in the notification area. Right-click the tray icon to open **Settings**. Click the displayed Circle to Search shortcut to record a new one, or use **Open the menu with** to change the file menu trigger.
 
 **Circlo-Setup.exe** is also available for per-user installation. The release binaries are unsigned. FFmpeg on your PATH is optional and enables video, audio, and WebP conversion.
+
+On **Circlo 1.3.0 or later**, open **Settings → Updates → Check for updates**. If a newer version is available, Circlo downloads it, checks its GitHub SHA-256 digest, installs it, and reopens the app. Versions before 1.3.0 need a one-time manual upgrade.
+
+## File tools
+
+In Explorer, hold the scroll wheel down on a file and drag. Choose **Convert**, **Edit image**, **Archive**, or **File actions**, then release over a command.
+
+<img src="docs/screenshots/wheel-convert.png" width="460" alt="Circlo’s contextual file action menu">
 
 ## Build from source
 
@@ -46,6 +52,8 @@ To build the self-contained folder, ZIP, and setup executable in `installers/`:
 ```powershell
 powershell -ExecutionPolicy Bypass -File app/publish-portable.ps1 -NoLaunch
 ```
+
+For future updates, bump `Version` in `app/Circlo/Circlo.csproj`, build the packages, and publish a stable GitHub release with a matching tag such as `v1.3.1`. Attach `Circlo-Portable.zip` under that exact filename.
 
 The executable also supports `--render-ui <output-directory>` and `--select-test <suite.json> <output-directory>`. The selection suite under `app/Circlo/tests/selection/` reports omitted screenshot fixtures separately and still runs the public cases. OCR results can vary with installed recognizer languages.
 

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -102,13 +103,102 @@ namespace Circlo
             root.Children.Add(Section("General",
                 Row("Start with Windows", null, Check(_settings.StartWithWindows,
                     value => { _settings.StartWithWindows = value; _settings.Save(); Program.ApplyStartWithWindows(); })),
-                Row("Arabic text recognition", "Install the Windows OCR language pack.", Command("Add Arabic", () => Program.InstallOcrLanguage("ar-SA")))));
+                ArabicRecognitionRow()));
+            root.Children.Add(Section("Updates", UpdateRow()));
 
             Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
             PreviewKeyDown += OnRecordKey;
             Deactivated += (s, e) => CancelRecording();
             Closed += (s, e) => { CancelRecording(); _open = null; };
+        }
+
+        private FrameworkElement UpdateRow()
+        {
+            var button = new Button { Content = "Check for updates", MinHeight = 32, Padding = new Thickness(11, 4, 11, 4) };
+            var status = Text("", 12, Ink.Text2);
+            status.TextWrapping = TextWrapping.Wrap;
+            status.Margin = new Thickness(14, 0, 14, 10);
+            AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
+            var panel = new StackPanel();
+            panel.Children.Add(Row($"Circlo {AppUpdate.VersionText}", null, button));
+            panel.Children.Add(status);
+
+            void Render()
+            {
+                button.IsEnabled = !AppUpdate.Busy;
+                status.Text = AppUpdate.Status;
+                UIElementAutomationPeer.FromElement(status)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+            }
+
+            button.Click += async (s, e) =>
+            {
+                if (await AppUpdate.CheckAsync()) Application.Current.Shutdown();
+            };
+            AppUpdate.Changed += Render;
+            Closed += (s, e) => AppUpdate.Changed -= Render;
+            Render();
+            return panel;
+        }
+
+        private FrameworkElement ArabicRecognitionRow()
+        {
+            var button = new Button { MinWidth = 94, MinHeight = 32, Padding = new Thickness(11, 4, 11, 4) };
+            var installed = Text("✓ Installed", 13, Color.FromRgb(154, 223, 181), true);
+            var action = new Grid();
+            action.Children.Add(button);
+            action.Children.Add(installed);
+
+            var status = Text("", 12, Ink.Text2);
+            status.TextWrapping = TextWrapping.Wrap;
+            status.Margin = new Thickness(14, 0, 14, 9);
+            AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
+            var progress = new ProgressBar { Height = 4, Margin = new Thickness(14, 0, 14, 13) };
+            AutomationProperties.SetName(progress, "Arabic language pack installation");
+            var row = new StackPanel();
+            row.Children.Add(Row("Arabic text recognition", "Recognize and copy Arabic text from your screen.", action));
+            row.Children.Add(status);
+            row.Children.Add(progress);
+
+            void Render()
+            {
+                var state = ArabicOcrInstall.State;
+                bool installedNow = state is ArabicOcrState.Installed or ArabicOcrState.ReopenCirclo or ArabicOcrState.RestartWindows;
+                button.Visibility = installedNow ? Visibility.Collapsed : Visibility.Visible;
+                installed.Visibility = installedNow ? Visibility.Visible : Visibility.Collapsed;
+                button.IsEnabled = !ArabicOcrInstall.IsBusy;
+                button.Content = state switch
+                {
+                    ArabicOcrState.AwaitingApproval => "Waiting…",
+                    ArabicOcrState.Installing => "Installing…",
+                    ArabicOcrState.Cancelled or ArabicOcrState.Failed => "Try again",
+                    _ => "Add Arabic"
+                };
+                AutomationProperties.SetName(button, $"{button.Content} — Arabic text recognition");
+                status.Text = state switch
+                {
+                    ArabicOcrState.AwaitingApproval => "Approve the Windows permission prompt to continue.",
+                    ArabicOcrState.Installing => "Windows is downloading and installing the language pack.",
+                    ArabicOcrState.ReopenCirclo => "Quit Circlo from the tray and reopen it to start using Arabic recognition.",
+                    ArabicOcrState.RestartWindows => "Restart Windows to finish setting up Arabic recognition.",
+                    ArabicOcrState.Cancelled => "Installation cancelled. You can try again anytime.",
+                    ArabicOcrState.Failed => "Windows couldn’t install the language pack. Check Windows Update and try again.",
+                    _ => ""
+                };
+                status.Foreground = Ink.Brush(state == ArabicOcrState.Failed ? Color.FromRgb(255, 172, 159) : Ink.Text2);
+                status.Visibility = status.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+                bool showProgress = state == ArabicOcrState.Installing && SystemParameters.ClientAreaAnimation;
+                progress.IsIndeterminate = showProgress;
+                progress.Visibility = showProgress ? Visibility.Visible : Visibility.Collapsed;
+                UIElementAutomationPeer.FromElement(status)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+            }
+
+            button.Click += async (s, e) => await ArabicOcrInstall.InstallAsync();
+            ArabicOcrInstall.Refresh();
+            Render();
+            ArabicOcrInstall.Changed += Render;
+            Closed += (s, e) => ArabicOcrInstall.Changed -= Render;
+            return row;
         }
 
         private static StackPanel Section(string title, params UIElement[] rows)

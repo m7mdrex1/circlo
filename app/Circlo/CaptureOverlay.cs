@@ -47,6 +47,7 @@ namespace Circlo
 
         // ---- screen state ----
         private readonly Drawing.Bitmap _shot;
+        private readonly bool _preview;
         private readonly int _vx, _vy;
         private double _sx = 1, _sy = 1; // screenshot pixels per overlay DIP
 
@@ -88,13 +89,31 @@ namespace Circlo
             _open.Activate();
         }
 
-        private CaptureOverlay()
+        internal static CaptureOverlay Preview()
         {
-            _vx = Native.GetSystemMetrics(Native.SM_XVIRTUALSCREEN);
-            _vy = Native.GetSystemMetrics(Native.SM_YVIRTUALSCREEN);
-            int w = Native.GetSystemMetrics(Native.SM_CXVIRTUALSCREEN), h = Native.GetSystemMetrics(Native.SM_CYVIRTUALSCREEN);
-            _shot = new Drawing.Bitmap(w, h, PixelFormat.Format32bppArgb);
-            using (var g = Drawing.Graphics.FromImage(_shot)) g.CopyFromScreen(_vx, _vy, 0, 0, _shot.Size);
+            var sample = new Drawing.Bitmap(960, 540, PixelFormat.Format32bppArgb);
+            using (var graphics = Drawing.Graphics.FromImage(sample))
+            using (var background = new Drawing.Drawing2D.LinearGradientBrush(new Drawing.Rectangle(0, 0, 960, 540),
+                Drawing.Color.FromArgb(21, 31, 56), Drawing.Color.FromArgb(55, 29, 64), 35))
+            using (var logo = Drawing.Image.FromFile(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "circlo-256.png")))
+            {
+                graphics.FillRectangle(background, 0, 0, 960, 540);
+                graphics.InterpolationMode = Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                graphics.DrawImage(logo, 370, 132, 220, 220);
+            }
+            return new CaptureOverlay(sample);
+        }
+
+        private CaptureOverlay(Drawing.Bitmap sample = null)
+        {
+            _preview = sample != null;
+            _vx = _preview ? 0 : Native.GetSystemMetrics(Native.SM_XVIRTUALSCREEN);
+            _vy = _preview ? 0 : Native.GetSystemMetrics(Native.SM_YVIRTUALSCREEN);
+            int w = sample?.Width ?? Native.GetSystemMetrics(Native.SM_CXVIRTUALSCREEN);
+            int h = sample?.Height ?? Native.GetSystemMetrics(Native.SM_CYVIRTUALSCREEN);
+            _shot = sample ?? new Drawing.Bitmap(w, h, PixelFormat.Format32bppArgb);
+            if (_preview) { Width = w; Height = h; }
+            else using (var g = Drawing.Graphics.FromImage(_shot)) g.CopyFromScreen(_vx, _vy, 0, 0, _shot.Size);
 
             Title = "Circlo Circle to Search";
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; Topmost = true; ShowInTaskbar = false;
@@ -116,7 +135,7 @@ namespace Circlo
             root.Children.Add(_canvas);
             Content = root;
 
-            SourceInitialized += (s, e) =>
+            if (!_preview) SourceInitialized += (s, e) =>
                 Native.SetWindowPos(new WindowInteropHelper(this).Handle, IntPtr.Zero, _vx, _vy, w, h, Native.SWP_NOZORDER);
             Loaded += OnLoaded;
             PreviewKeyDown += (s, e) =>
@@ -137,6 +156,14 @@ namespace Circlo
         {
             _sx = _shot.Width / _canvas.ActualWidth; _sy = _shot.Height / _canvas.ActualHeight;
             UpdateTint();
+            if (_preview)
+            {
+                BuildHeader();
+                BuildBottomBar();
+                _hint.Text = "Circle to search";
+                SearchRect(new Rect(344, 112, 272, 260));
+                return;
+            }
 
             // Gradient frame around every monitor, as on the phone.
             foreach (var scr in System.Windows.Forms.Screen.AllScreens)
@@ -167,10 +194,11 @@ namespace Circlo
         private Rect MonitorRect(System.Windows.Forms.Screen scr) =>
             new Rect((scr.Bounds.X - _vx) / _sx, (scr.Bounds.Y - _vy) / _sy, scr.Bounds.Width / _sx, scr.Bounds.Height / _sy);
 
-        private Rect PrimaryRect() => MonitorRect(System.Windows.Forms.Screen.PrimaryScreen);
+        private Rect PrimaryRect() => _preview ? new Rect(_canvas.RenderSize) : MonitorRect(System.Windows.Forms.Screen.PrimaryScreen);
 
         private Rect MonitorOf(Rect r)
         {
+            if (_preview) return PrimaryRect();
             var px = new Drawing.Point((int)((r.X + r.Width / 2) * _sx) + _vx, (int)((r.Y + r.Height / 2) * _sy) + _vy);
             return MonitorRect(System.Windows.Forms.Screen.FromPoint(px));
         }
