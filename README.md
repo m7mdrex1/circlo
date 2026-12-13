@@ -12,7 +12,9 @@
 
 ## Circle to Search
 
-![Circlo’s Circle to Search overlay with a selected region and a Search image button](docs/screenshots/circle-to-search.png)
+<p align="center">
+  <img src="https://raw.githubusercontent.com/m7mdrex1/circlo/main/docs/screenshots/circle-to-search.png" width="960" alt="Circle to Search in Circlo. A selected object is outlined with a Search image button below it.">
+</p>
 
 1. Press **Home** to freeze your screen.
 2. Draw around what you want to look up.
@@ -36,7 +38,7 @@ On **Circlo 1.3.0 or later**, open **Settings → Updates → Check for updates*
 
 In Explorer, hold the scroll wheel down on a file and drag. Choose **Convert**, **Edit image**, **Archive**, or **File actions**, then release over a command.
 
-<img src="docs/screenshots/wheel-convert.png" width="460" alt="Circlo’s contextual file action menu">
+[See the file tools menu](docs/screenshots/wheel-convert.png).
 
 ## Build from source
 
